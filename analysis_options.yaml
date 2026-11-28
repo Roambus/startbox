@@ -1,0 +1,14 @@
+# Static analysis configuration for StartForge.
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - windows/**
+    - linux/**
+  errors:
+    # Kept intentionally for compatibility with older Flutter versions.
+    deprecated_member_use: ignore
+
+linter:
+  rules:
