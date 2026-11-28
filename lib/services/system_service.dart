@@ -55,14 +55,30 @@ class SystemService {
     return SystemInfo.fromJson(result.data);
   }
 
-  static Future<void> restartAsAdmin() async {
+  /// 以管理员身份重新启动本程序。
+  ///
+  /// 返回 true 表示已成功拉起提权实例（调用方应自行退出）；
+  /// 返回 false 表示用户在 UAC 弹窗中取消或启动失败。
+  static Future<bool> relaunchElevated() async {
     final exe = Platform.resolvedExecutable.replaceAll("'", "''");
-    final command = "Start-Process -FilePath '$exe' -Verb RunAs";
-    await Process.start(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command],
-      mode: ProcessStartMode.detached,
-    );
-    exit(0);
+    final command =
+        "try { Start-Process -FilePath '$exe' -ArgumentList '--elevated' -Verb RunAs -ErrorAction Stop | Out-Null; 'ok' } catch { 'canceled' }";
+    try {
+      final result = await Process.run(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command],
+      );
+      return result.stdout.toString().trim() == 'ok';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> restartAsAdmin() async {
+    final elevated = await relaunchElevated();
+    if (elevated) {
+      exit(0);
+    }
+    return elevated;
   }
 }

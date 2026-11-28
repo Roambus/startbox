@@ -235,12 +235,9 @@ class _AppShellState extends State<AppShell> {
   }
 
   Future<void> _restartAsAdmin() async {
-    try {
-      await SystemService.restartAsAdmin();
-    } catch (error) {
-      if (!mounted) return;
-      showAppToast(context, '无法请求管理员权限：$error', error: true);
-    }
+    final elevated = await SystemService.restartAsAdmin();
+    if (!mounted || elevated) return;
+    showAppToast(context, '已取消管理员授权，部分功能仍受限', error: true);
   }
 }
 
