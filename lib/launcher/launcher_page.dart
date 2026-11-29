@@ -935,7 +935,9 @@ class _LauncherPageState extends State<LauncherPage> {
         _searchHeader('应用', '支持首字母与拼音 · ${apps.length}'),
         const SizedBox(height: 4),
         SizedBox(
-          height: apps.isEmpty ? 44 : (apps.length * 42).clamp(42, 190).toDouble(),
+          height: _appsLoading && _apps == null
+              ? 64.0
+              : (apps.isEmpty ? 44.0 : (apps.length * 42).clamp(42, 190).toDouble()),
           child: _appsLoading && _apps == null
               ? _lineHint('正在扫描应用库…', spinner: true)
               : (_appsError != null
@@ -1271,12 +1273,17 @@ class _LauncherPageState extends State<LauncherPage> {
     );
   }
 
+  String _folderName(String path) {
+    final parts = path.split(RegExp(r'[\\/]')).where((part) => part.isNotEmpty).toList();
+    return parts.isEmpty ? path : parts.last;
+  }
+
   Widget _buildFooter() {
     final status = _searching
         ? '应用 ${_appResults.length} · 文件 ${_files.length}'
         : (_folderPath == null
             ? '开始菜单 · ${_entries.length} 项'
-            : '${_folderPath!.split(Platform.pathSeparator).last} · ${_entries.length} 项');
+            : '${_folderName(_folderPath!)} · ${_entries.length} 项');
     return Row(
       children: [
         Icon(Icons.widgets_outlined, size: 12, color: SfColors.textFaint),
