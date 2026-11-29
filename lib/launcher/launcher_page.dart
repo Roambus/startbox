@@ -210,14 +210,27 @@ class _LauncherPageState extends State<LauncherPage> {
     return [...folders, ...files];
   }
 
+  List<AppCandidate>? _appResultsCache;
+  String? _appResultsQuery;
+  int _appResultsStamp = -1;
+
   List<AppCandidate> get _appResults {
     final query = _query.trim();
     if (query.isEmpty) return const [];
     final apps = _apps ?? const <AppCandidate>[];
-    return apps
+    if (_appResultsCache != null &&
+        _appResultsQuery == query &&
+        _appResultsStamp == apps.length) {
+      return _appResultsCache!;
+    }
+    final matches = apps
         .where((app) => matchesSearch(app.name, query, extra: app.publisher))
         .take(12)
         .toList();
+    _appResultsCache = matches;
+    _appResultsQuery = query;
+    _appResultsStamp = apps.length;
+    return matches;
   }
 
   _LauncherEntry _nodeEntry(StartMenuNode node) {

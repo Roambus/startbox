@@ -1,7 +1,13 @@
 import 'package:lpinyin/lpinyin.dart';
 
 /// 应用搜索：支持中文名、全拼、首字母、英文单词首字母与发布者。
+final Map<String, String> _pinyinCache = <String, String>{};
+final Map<String, String> _initialsCache = <String, String>{};
+
 String _pinyin(String text) {
+  final cached = _pinyinCache[text];
+  if (cached != null) return cached;
+  late String value;
   try {
     return PinyinHelper.getPinyinE(
       text,
@@ -10,16 +16,23 @@ String _pinyin(String text) {
       format: PinyinFormat.WITHOUT_TONE,
     ).toLowerCase();
   } catch (_) {
-    return '';
+    value = '';
   }
+  _pinyinCache[text] = value;
+  return value;
 }
 
 String _initials(String text) {
+  final cached = _initialsCache[text];
+  if (cached != null) return cached;
+  late String value;
   try {
-    return PinyinHelper.getShortPinyin(text).toLowerCase();
+    value = PinyinHelper.getShortPinyin(text).toLowerCase();
   } catch (_) {
-    return '';
+    value = '';
   }
+  _initialsCache[text] = value;
+  return value;
 }
 
 String _wordInitials(String text) {
