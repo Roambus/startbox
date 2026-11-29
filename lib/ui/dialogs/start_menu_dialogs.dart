@@ -422,8 +422,8 @@ class _PathRow extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
           decoration: BoxDecoration(
-            color: const Color(0xFF0D1219),
-            borderRadius: BorderRadius.circular(8),
+            color: SfColors.control,
+            borderRadius: BorderRadius.circular(SfRadius.sm),
             border: Border.all(color: SfColors.borderSoft),
           ),
           child: Row(

@@ -55,46 +55,42 @@ class _AppTitleBarState extends State<AppTitleBar> with WindowListener {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 44,
-      decoration: const BoxDecoration(
-        color: Color(0xFF090D13),
-        border: Border(bottom: BorderSide(color: SfColors.borderSoft)),
-      ),
+      height: 36,
+      color: SfColors.bg,
       child: Row(
         children: [
           DragToMoveArea(
             child: Padding(
-              padding: const EdgeInsets.only(left: 14),
+              padding: const EdgeInsets.only(left: 16),
               child: Row(
                 children: [
                   Container(
-                    width: 23,
-                    height: 23,
+                    width: 18,
+                    height: 18,
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(colors: [SfColors.accent, SfColors.accent2]),
-                      borderRadius: BorderRadius.circular(6),
+                      color: SfColors.accent,
+                      borderRadius: BorderRadius.circular(SfRadius.sm),
                     ),
-                    child: const Icon(Icons.rocket_launch_rounded, size: 13, color: Colors.white),
+                    child: const Icon(Icons.rocket_launch_rounded, size: 11, color: SfColors.onAccent),
                   ),
-                  const SizedBox(width: 9),
+                  const SizedBox(width: 10),
                   const Text(
                     'StartForge',
                     style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       color: SfColors.text,
-                      letterSpacing: 0.2,
                     ),
                   ),
                   Container(
                     width: 1,
-                    height: 13,
+                    height: 12,
                     margin: const EdgeInsets.symmetric(horizontal: 10),
                     color: SfColors.border,
                   ),
                   Text(
                     widget.section,
-                    style: const TextStyle(fontSize: 11.5, color: SfColors.textDim),
+                    style: const TextStyle(fontSize: 12, color: SfColors.textDim),
                   ),
                 ],
               ),
@@ -105,30 +101,21 @@ class _AppTitleBarState extends State<AppTitleBar> with WindowListener {
             animation: widget.state,
             builder: (context, _) {
               final admin = widget.state.isAdmin;
-              return Container(
-                margin: const EdgeInsets.only(right: 10),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: (admin ? SfColors.success : SfColors.accent).withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(
-                    color: (admin ? SfColors.success : SfColors.accent).withOpacity(0.28),
-                  ),
-                ),
+              return Padding(
+                padding: const EdgeInsets.only(right: 12),
                 child: Row(
                   children: [
                     Icon(
                       admin ? Icons.shield_rounded : Icons.person_outline_rounded,
-                      size: 11,
-                      color: admin ? SfColors.success : SfColors.accent,
+                      size: 12,
+                      color: admin ? SfColors.success : SfColors.textFaint,
                     ),
-                    const SizedBox(width: 4),
+                    const SizedBox(width: 5),
                     Text(
-                      admin ? '管理员模式' : '标准用户',
+                      admin ? '管理员' : '标准用户',
                       style: TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w600,
-                        color: admin ? SfColors.success : SfColors.accent,
+                        fontSize: 10.5,
+                        color: admin ? SfColors.success : SfColors.textFaint,
                       ),
                     ),
                   ],
@@ -146,7 +133,7 @@ class _AppTitleBarState extends State<AppTitleBar> with WindowListener {
           _WindowButton(
             icon: _maximized ? Icons.filter_none_rounded : Icons.crop_square_rounded,
             tooltip: _maximized ? '还原' : '最大化',
-            iconSize: 13,
+            iconSize: 10,
             onTap: () async {
               if (!Platform.isWindows) return;
               if (_maximized) {
@@ -160,11 +147,11 @@ class _AppTitleBarState extends State<AppTitleBar> with WindowListener {
             icon: Icons.close_rounded,
             tooltip: '关闭',
             danger: true,
+            iconSize: 12,
             onTap: () {
               if (Platform.isWindows) windowManager.close();
             },
           ),
-          const SizedBox(width: 4),
         ],
       ),
     );
@@ -203,15 +190,13 @@ class _WindowButtonState extends State<_WindowButton> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          width: 40,
-          height: 32,
-          margin: const EdgeInsets.symmetric(horizontal: 1),
+          duration: const Duration(milliseconds: 100),
+          width: 46,
+          height: 36,
           decoration: BoxDecoration(
             color: _hovered
-                ? (widget.danger ? const Color(0xFFB9373F) : Colors.white.withOpacity(0.07))
+                ? (widget.danger ? const Color(0xFFC42B1C) : Colors.white.withOpacity(0.06))
                 : Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
           ),
           child: Icon(
             widget.icon,

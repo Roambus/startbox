@@ -256,13 +256,13 @@ class _AppsPageState extends State<AppsPage> {
       child: GestureDetector(
         onTap: () => setState(() => _kind = kind),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          duration: const Duration(milliseconds: 120),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: active ? SfColors.accent.withOpacity(0.14) : Colors.transparent,
-            borderRadius: BorderRadius.circular(7),
+            color: active ? SfColors.accent.withOpacity(0.12) : Colors.transparent,
+            borderRadius: BorderRadius.circular(SfRadius.sm),
             border: Border.all(
-              color: active ? SfColors.accent.withOpacity(0.4) : SfColors.borderSoft,
+              color: active ? SfColors.accent.withOpacity(0.35) : SfColors.borderSoft,
             ),
           ),
           child: Row(
@@ -270,17 +270,17 @@ class _AppsPageState extends State<AppsPage> {
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 12,
                   fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                  color: active ? SfColors.accent : SfColors.textDim,
+                  color: active ? SfColors.text : SfColors.textDim,
                 ),
               ),
-              const SizedBox(width: 5),
+              const SizedBox(width: 6),
               Text(
                 '$count',
                 style: TextStyle(
-                  fontSize: 9.5,
-                  color: active ? SfColors.accent.withOpacity(0.8) : SfColors.textFaint,
+                  fontSize: 10,
+                  color: active ? SfColors.accent : SfColors.textFaint,
                 ),
               ),
             ],
@@ -378,11 +378,9 @@ class _AppsPageState extends State<AppsPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [SfColors.accent.withOpacity(0.16), SfColors.accent2.withOpacity(0.1)],
-        ),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: SfColors.accent.withOpacity(0.3)),
+        color: SfColors.accent.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(SfRadius.lg),
+        border: Border.all(color: SfColors.accent.withOpacity(0.25)),
       ),
       child: Row(
         children: [
@@ -431,11 +429,11 @@ class _AppTileState extends State<_AppTile> {
   Color get _kindColor {
     switch (widget.app.kind) {
       case AppKind.store:
-        return SfColors.accent2;
+        return SfColors.accent;
       case AppKind.desktop:
-        return SfColors.info;
+        return SfColors.textDim;
       case AppKind.system:
-        return SfColors.warning;
+        return SfColors.textFaint;
     }
   }
 
@@ -453,12 +451,10 @@ class _AppTileState extends State<_AppTile> {
           decoration: BoxDecoration(
             color: widget.selected
                 ? SfColors.accentSoft
-                : (_hovered ? SfColors.surfaceHover : const Color(0xFF0F141D)),
-            borderRadius: BorderRadius.circular(10),
+                : (_hovered ? SfColors.surfaceHover : SfColors.surface),
+            borderRadius: BorderRadius.circular(SfRadius.lg),
             border: Border.all(
-              color: widget.selected
-                  ? SfColors.accent.withOpacity(0.55)
-                  : (_hovered ? const Color(0xFF2C3A50) : SfColors.borderSoft),
+              color: widget.selected ? SfColors.accent : SfColors.borderSoft,
             ),
           ),
           child: Row(
@@ -475,8 +471,8 @@ class _AppTileState extends State<_AppTile> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w400,
                         color: SfColors.text,
                       ),
                     ),
@@ -490,7 +486,7 @@ class _AppTileState extends State<_AppTile> {
                             widget.app.publisher ?? widget.app.sourceLabel,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 9.5, color: SfColors.textFaint),
+                            style: const TextStyle(fontSize: 10, color: SfColors.textFaint),
                           ),
                         ),
                       ],
@@ -505,13 +501,13 @@ class _AppTileState extends State<_AppTile> {
                 height: 18,
                 decoration: BoxDecoration(
                   color: widget.selected ? SfColors.accent : Colors.transparent,
-                  borderRadius: BorderRadius.circular(5),
+                  borderRadius: BorderRadius.circular(SfRadius.sm),
                   border: Border.all(
                     color: widget.selected ? SfColors.accent : SfColors.border,
                   ),
                 ),
                 child: widget.selected
-                    ? const Icon(Icons.check_rounded, size: 12, color: Colors.white)
+                    ? const Icon(Icons.check_rounded, size: 12, color: SfColors.onAccent)
                     : null,
               ),
             ],

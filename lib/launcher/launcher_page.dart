@@ -14,17 +14,13 @@ import 'launcher_controller.dart';
 class _LauncherEntry {
   const _LauncherEntry({
     required this.name,
-    required this.subtitle,
     required this.tag,
-    required this.tagColor,
     required this.launch,
     this.iconPath,
   });
 
   final String name;
-  final String? subtitle;
   final String tag;
-  final Color tagColor;
   final String? iconPath;
   final Future<void> Function() launch;
 }
@@ -62,6 +58,8 @@ class _LauncherPageState extends State<LauncherPage> {
   int _selected = 0;
   bool _launching = false;
   int _seenVersion = -1;
+
+  bool get _searching => _query.trim().isNotEmpty;
 
   @override
   void initState() {
@@ -201,23 +199,16 @@ class _LauncherPageState extends State<LauncherPage> {
   _LauncherEntry _nodeEntry(StartMenuNode node, String folder) {
     return _LauncherEntry(
       name: node.name,
-      subtitle: node.target ?? node.typeLabel,
       tag: folder,
-      tagColor: SfColors.warning,
       iconPath: node.iconPath,
       launch: () => _startMenu.launch(node.path),
     );
   }
 
   _LauncherEntry _appEntry(AppCandidate app) {
-    final color = app.kind == AppKind.store
-        ? SfColors.accent2
-        : (app.kind == AppKind.system ? SfColors.warning : SfColors.info);
     return _LauncherEntry(
       name: app.name,
-      subtitle: app.subtitle,
       tag: app.kind.label,
-      tagColor: color,
       iconPath: app.iconPath,
       launch: () => _startMenu.launchApp(app),
     );
@@ -275,29 +266,26 @@ class _LauncherPageState extends State<LauncherPage> {
   Widget build(BuildContext context) {
     final entries = _entries;
     return Scaffold(
-      backgroundColor: SfColors.bgDeep,
+      backgroundColor: SfColors.bg,
       body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF0C1119), SfColors.bgDeep],
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF232323), Color(0xFF1E1E1E)],
           ),
+          border: Border.all(color: SfColors.borderSoft),
         ),
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        padding: const EdgeInsets.fromLTRB(22, 18, 14, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildHeader(),
-            const SizedBox(height: 12),
-            _buildSearchBar(),
-            if (_query.trim().isEmpty) ...[
-              const SizedBox(height: 10),
-              _buildFolderChips(),
-            ],
+            _buildSearchRow(),
+            const SizedBox(height: 18),
+            _buildSectionHeader(),
             const SizedBox(height: 10),
             Expanded(child: _buildContent(entries)),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             _buildFooter(entries),
           ],
         ),
@@ -305,36 +293,80 @@ class _LauncherPageState extends State<LauncherPage> {
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildSearchRow() {
     return Row(
       children: [
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [SfColors.accent, SfColors.accent2]),
-            borderRadius: BorderRadius.circular(9),
+        Expanded(
+          child: Container(
+            height: 36,
+            decoration: BoxDecoration(
+              color: SfColors.control,
+              borderRadius: BorderRadius.circular(SfRadius.sm),
+              border: Border.all(color: SfColors.border),
+            ),
+            child: Row(
+              children: [
+                const SizedBox(width: 11),
+                const Icon(Icons.search_rounded, size: 16, color: SfColors.textFaint),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _search,
+                    focusNode: _searchFocus,
+                    autofocus: true,
+                    style: const TextStyle(fontSize: 13, color: SfColors.text),
+                    decoration: const InputDecoration(
+                      hintText: '搜索应用',
+                      hintStyle: TextStyle(fontSize: 13, color: SfColors.textFaint),
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                    onChanged: (value) {
+                      setState(() {
+                        _query = value;
+                        _selected = 0;
+                      });
+                    },
+                  ),
+                ),
+                if (_query.isNotEmpty)
+                  MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      onTap: () {
+                        _search.clear();
+                        setState(() {
+                          _query = '';
+                          _selected = 0;
+                        });
+                        _searchFocus.requestFocus();
+                      },
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 6),
+                        child: Icon(Icons.cancel_rounded, size: 15, color: SfColors.textFaint),
+                      ),
+                    ),
+                  ),
+                const SizedBox(width: 8),
+              ],
+            ),
           ),
-          child: const Icon(Icons.rocket_launch_rounded, size: 18, color: Colors.white),
         ),
-        const SizedBox(width: 10),
-        const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '启动台',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: SfColors.text),
-            ),
-            SizedBox(height: 1),
-            Text(
-              '与开始菜单同步 · 搜索应用库',
-              style: TextStyle(fontSize: 10, color: SfColors.textFaint),
-            ),
-          ],
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.04),
+            borderRadius: BorderRadius.circular(SfRadius.sm),
+            border: Border.all(color: SfColors.borderSoft),
+          ),
+          child: const Text('Esc', style: TextStyle(fontSize: 9.5, color: SfColors.textFaint)),
         ),
-        const SizedBox(width: 12),
-        const SfBadge(text: 'Win 键呼出', color: SfColors.accent, dense: true),
-        const Spacer(),
+        const SizedBox(width: 2),
         SfIconButton(
           icon: Icons.close_rounded,
           tooltip: '关闭启动台 (Esc)',
@@ -344,106 +376,81 @@ class _LauncherPageState extends State<LauncherPage> {
     );
   }
 
-  Widget _buildSearchBar() {
-    return Container(
-      height: 46,
-      decoration: BoxDecoration(
-        color: const Color(0xFF0D1219),
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(color: SfColors.border),
-      ),
-      child: Row(
-        children: [
-          const SizedBox(width: 12),
-          const Icon(Icons.search_rounded, size: 18, color: SfColors.textFaint),
-          const SizedBox(width: 8),
+  Widget _buildSectionHeader() {
+    final tree = _tree;
+    final folders = tree == null
+        ? const <StartMenuNode>[]
+        : tree.root.children.where((child) => child.isFolder).toList();
+    return Row(
+      children: [
+        Text(
+          _searching ? '搜索结果' : '已固定',
+          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: SfColors.text),
+        ),
+        const SizedBox(width: 16),
+        if (_searching)
+          Text(
+            '来自应用库 · ${_entries.length} 项',
+            style: const TextStyle(fontSize: 10.5, color: SfColors.textFaint),
+          )
+        else
           Expanded(
-            child: TextField(
-              controller: _search,
-              focusNode: _searchFocus,
-              autofocus: true,
-              style: const TextStyle(fontSize: 13.5, color: SfColors.text),
-              decoration: const InputDecoration(
-                hintText: '搜索应用库…',
-                hintStyle: TextStyle(fontSize: 13, color: SfColors.textFaint),
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                filled: false,
-                isDense: true,
-                contentPadding: EdgeInsets.zero,
+            child: SizedBox(
+              height: 30,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  _chip('全部', null),
+                  for (final folder in folders) ...[
+                    const SizedBox(width: 4),
+                    _chip(folder.name, folder.path),
+                  ],
+                ],
               ),
-              onChanged: (value) {
-                setState(() {
-                  _query = value;
-                  _selected = 0;
-                });
-              },
             ),
           ),
-          const SfBadge(text: 'Esc 关闭', color: SfColors.textFaint, dense: true),
-          const SizedBox(width: 10),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFolderChips() {
-    final tree = _tree;
-    if (tree == null) return const SizedBox(height: 28);
-    final folders = tree.root.children.where((child) => child.isFolder).toList();
-    return SizedBox(
-      height: 28,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          _chip('全部', null),
-          for (final folder in folders) ...[
-            const SizedBox(width: 6),
-            _chip(folder.name, folder.path),
-          ],
-        ],
-      ),
+      ],
     );
   }
 
   Widget _chip(String label, String? path) {
     final active = _folderPath == path;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: () => setState(() {
-          _folderPath = path;
-          _selected = 0;
-        }),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 11),
-          decoration: BoxDecoration(
-            color: active ? SfColors.accent.withOpacity(0.14) : Colors.transparent,
-            borderRadius: BorderRadius.circular(7),
-            border: Border.all(
-              color: active ? SfColors.accent.withOpacity(0.4) : SfColors.borderSoft,
+    return HoverBuilder(
+      builder: (context, hovered) {
+        return MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: () => setState(() {
+              _folderPath = path;
+              _selected = 0;
+            }),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 110),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: active
+                    ? SfColors.accent.withOpacity(0.12)
+                    : (hovered ? Colors.white.withOpacity(0.05) : Colors.transparent),
+                borderRadius: BorderRadius.circular(SfRadius.sm),
+              ),
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                  color: active ? SfColors.accent : SfColors.textDim,
+                ),
+              ),
             ),
           ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-              color: active ? SfColors.accent : SfColors.textDim,
-            ),
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 
   Widget _buildContent(List<_LauncherEntry> entries) {
-    final searching = _query.trim().isNotEmpty;
-
-    if (searching) {
+    if (_searching) {
       if (_appsLoading) {
         return _centerHint('正在扫描应用库…', spinner: true);
       }
@@ -466,12 +473,12 @@ class _LauncherPageState extends State<LauncherPage> {
     }
 
     return GridView.builder(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.only(right: 4, bottom: 2),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 300,
-        mainAxisExtent: 60,
-        crossAxisSpacing: 8,
-        mainAxisSpacing: 8,
+        maxCrossAxisExtent: 148,
+        mainAxisExtent: 100,
+        crossAxisSpacing: 6,
+        mainAxisSpacing: 6,
       ),
       itemCount: entries.length,
       itemBuilder: (context, index) {
@@ -489,58 +496,38 @@ class _LauncherPageState extends State<LauncherPage> {
           child: GestureDetector(
             onTap: () => _launch(entry),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 130),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
+              duration: const Duration(milliseconds: 100),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
               decoration: BoxDecoration(
                 color: selected
-                    ? SfColors.accentSoft
-                    : (hovered ? SfColors.surfaceHover : const Color(0xFF0F141D)),
-                borderRadius: BorderRadius.circular(10),
+                    ? SfColors.accent.withOpacity(0.1)
+                    : (hovered ? Colors.white.withOpacity(0.055) : Colors.transparent),
+                borderRadius: BorderRadius.circular(SfRadius.lg),
                 border: Border.all(
-                  color: selected
-                      ? SfColors.accent.withOpacity(0.55)
-                      : (hovered ? const Color(0xFF2C3A50) : SfColors.borderSoft),
+                  color: selected ? SfColors.accent.withOpacity(0.7) : Colors.transparent,
                 ),
               ),
-              child: Row(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  AppAvatar(name: entry.name, iconPath: entry.iconPath, size: 34),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          entry.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: SfColors.text,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            SfBadge(text: entry.tag, color: entry.tagColor, dense: true),
-                            if (entry.subtitle != null && entry.subtitle!.isNotEmpty) ...[
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  entry.subtitle!,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 9.5, color: SfColors.textFaint),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
+                  AppAvatar(name: entry.name, iconPath: entry.iconPath, size: 32, radius: 8),
+                  const SizedBox(height: 8),
+                  Text(
+                    entry.name,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11.5, height: 1.15, color: SfColors.text),
                   ),
+                  if (_searching) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      entry.tag,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 9, color: SfColors.textFaint),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -562,7 +549,7 @@ class _LauncherPageState extends State<LauncherPage> {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12, color: SfColors.textDim),
+            style: const TextStyle(fontSize: 12.5, color: SfColors.textDim),
           ),
           if (action != null) ...[
             const SizedBox(height: 14),
@@ -576,19 +563,13 @@ class _LauncherPageState extends State<LauncherPage> {
   Widget _buildFooter(List<_LauncherEntry> entries) {
     return Row(
       children: [
-        Icon(
-          _query.trim().isNotEmpty ? Icons.travel_explore_rounded : Icons.widgets_rounded,
-          size: 13,
-          color: SfColors.textFaint,
-        ),
-        const SizedBox(width: 6),
         Text(
-          _query.trim().isNotEmpty ? '应用库结果 · ${entries.length} 项' : '开始菜单应用 · ${entries.length} 项',
+          _searching ? '应用库结果 · ${entries.length} 项' : '开始菜单应用 · ${entries.length} 项',
           style: const TextStyle(fontSize: 10, color: SfColors.textFaint),
         ),
         const Spacer(),
         const Text(
-          '↑↓←→ 选择   Enter 打开   Esc 关闭',
+          '↑↓ 选择   Enter 打开   Esc 关闭',
           style: TextStyle(fontSize: 10, color: SfColors.textFaint),
         ),
       ],

@@ -1,38 +1,53 @@
 import 'package:flutter/material.dart';
 
+/// Windows 11 原生暗色（Fluent）配色。
+/// 中性色取自 Mica / Layer / Card 三层，强调色取自 WinUI 暗色主题的
+/// AccentFillColorDefault（#60CDFF），避免出现与系统割裂的深蓝紫渐变。
 class SfColors {
-  static const bg = Color(0xFF0B0F16);
-  static const bgDeep = Color(0xFF070A10);
-  static const surface = Color(0xFF0F141D);
-  static const surfaceHigh = Color(0xFF141B26);
-  static const surfaceHover = Color(0xFF1A2230);
-  static const accent = Color(0xFF5B8DEF);
-  static const accent2 = Color(0xFF9B7BFF);
-  static const accentSoft = Color(0x1F5B8DEF);
-  static const text = Color(0xFFE9EEF8);
-  static const textDim = Color(0xFFA9B4C8);
-  static const textFaint = Color(0xFF6B7688);
-  static const border = Color(0xFF243044);
-  static const borderSoft = Color(0xFF1A2230);
-  static const success = Color(0xFF4ED6A5);
-  static const warning = Color(0xFFF4A340);
-  static const danger = Color(0xFFF27878);
-  static const info = Color(0xFF5AC8FA);
+  static const bg = Color(0xFF202020);
+  static const bgDeep = Color(0xFF1C1C1C);
+  static const surface = Color(0xFF272727);
+  static const surfaceHigh = Color(0xFF2D2D2D);
+  static const surfaceHover = Color(0xFF333333);
+  static const control = Color(0xFF2D2D2D);
+  static const controlHover = Color(0xFF383838);
+  static const accent = Color(0xFF60CDFF);
+  static const accentHover = Color(0xFF6FD3FF);
+  static const accentSoft = Color(0x2460CDFF);
+  static const onAccent = Color(0xFF000000);
+  static const accent2 = Color(0xFF4CC2A0);
+  static const text = Color(0xFFFFFFFF);
+  static const textDim = Color(0xB8FFFFFF);
+  static const textFaint = Color(0x8AFFFFFF);
+  static const border = Color(0x24FFFFFF);
+  static const borderSoft = Color(0x12FFFFFF);
+  static const success = Color(0xFF6CCB5F);
+  static const warning = Color(0xFFF9D34C);
+  static const danger = Color(0xFFFF99A4);
+  static const info = Color(0xFF60CDFF);
 }
 
+/// WinUI 控件圆角：控件 4，卡片/浮出层 8。
 class SfRadius {
-  static const sm = 7.0;
-  static const md = 9.0;
-  static const lg = 13.0;
-  static const xl = 18.0;
+  static const sm = 4.0;
+  static const md = 4.0;
+  static const lg = 8.0;
+  static const xl = 8.0;
 }
 
 ThemeData buildSfTheme() {
-  const fallback = <String>['Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Noto Sans CJK'];
+  const fallback = <String>[
+    'Segoe UI',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'PingFang SC',
+    'Noto Sans CJK SC',
+    'Noto Sans CJK',
+  ];
   final base = ThemeData(
     brightness: Brightness.dark,
     useMaterial3: false,
-    fontFamily: 'Segoe UI',
+    fontFamily: 'Segoe UI Variable Text',
     fontFamilyFallback: fallback,
     scaffoldBackgroundColor: SfColors.bg,
     canvasColor: SfColors.bg,
@@ -46,77 +61,81 @@ ThemeData buildSfTheme() {
       secondary: SfColors.accent2,
       surface: SfColors.surface,
       error: SfColors.danger,
-      onPrimary: Colors.white,
+      onPrimary: SfColors.onAccent,
       onSurface: SfColors.text,
+      onError: SfColors.onAccent,
     ),
     dividerTheme: const DividerThemeData(color: SfColors.borderSoft, thickness: 1, space: 1),
-    iconTheme: const IconThemeData(color: SfColors.textDim, size: 18),
+    iconTheme: const IconThemeData(color: SfColors.textDim, size: 16),
     textSelectionTheme: const TextSelectionThemeData(
       cursorColor: SfColors.accent,
-      selectionColor: Color(0x555B8DEF),
+      selectionColor: Color(0x5960CDFF),
       selectionHandleColor: SfColors.accent,
     ),
     popupMenuTheme: PopupMenuThemeData(
       color: SfColors.surfaceHigh,
       surfaceTintColor: Colors.transparent,
-      elevation: 18,
+      elevation: 8,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(SfRadius.lg),
         side: const BorderSide(color: SfColors.borderSoft),
       ),
-      textStyle: const TextStyle(fontSize: 12.5, color: SfColors.text),
+      textStyle: const TextStyle(fontSize: 13, color: SfColors.text),
     ),
     tooltipTheme: TooltipThemeData(
       decoration: BoxDecoration(
-        color: const Color(0xFF1C2432),
-        borderRadius: BorderRadius.circular(6),
+        color: const Color(0xFF2C2C2C),
+        borderRadius: BorderRadius.circular(SfRadius.sm),
         border: Border.all(color: SfColors.borderSoft),
       ),
-      textStyle: const TextStyle(fontSize: 11, color: SfColors.text),
+      textStyle: const TextStyle(fontSize: 12, color: SfColors.text),
       waitDuration: const Duration(milliseconds: 500),
     ),
     scrollbarTheme: ScrollbarThemeData(
-      thickness: WidgetStateProperty.all(6),
-      radius: const Radius.circular(3),
-      thumbColor: WidgetStateProperty.all(const Color(0x33FFFFFF)),
+      thickness: WidgetStateProperty.all(5),
+      radius: const Radius.circular(2.5),
+      thumbColor: WidgetStateProperty.all(const Color(0x4DFFFFFF)),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: const Color(0xFF0D1219),
+      fillColor: SfColors.control,
       isDense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       hintStyle: const TextStyle(color: SfColors.textFaint, fontSize: 13),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(SfRadius.md),
-        borderSide: const BorderSide(color: SfColors.borderSoft),
+        borderRadius: BorderRadius.circular(SfRadius.sm),
+        borderSide: const BorderSide(color: SfColors.border),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(SfRadius.md),
-        borderSide: const BorderSide(color: SfColors.accent),
+        borderRadius: BorderRadius.circular(SfRadius.sm),
+        borderSide: const BorderSide(color: SfColors.accent, width: 1.4),
       ),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(SfRadius.md),
-        borderSide: const BorderSide(color: SfColors.borderSoft),
+        borderRadius: BorderRadius.circular(SfRadius.sm),
+        borderSide: const BorderSide(color: SfColors.border),
       ),
       labelStyle: const TextStyle(color: SfColors.textDim, fontSize: 12.5),
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.selected)) return Colors.white;
-        return SfColors.textFaint;
+        return const Color(0xFF9A9A9A);
       }),
       trackColor: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.selected)) return SfColors.accent;
-        return SfColors.border;
+        return Colors.transparent;
       }),
-      trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+      trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) return Colors.transparent;
+        return const Color(0x66FFFFFF);
+      }),
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     ),
     snackBarTheme: const SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: Color(0xFF1B2432),
+      backgroundColor: Color(0xFF2C2C2C),
       contentTextStyle: TextStyle(fontSize: 12.5, color: SfColors.text),
-      elevation: 12,
+      elevation: 8,
     ),
     dialogTheme: const DialogThemeData(backgroundColor: Colors.transparent, elevation: 0),
   );

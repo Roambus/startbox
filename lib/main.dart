@@ -40,7 +40,7 @@ Future<void> main(List<String> args) async {
       size: Size(1320, 860),
       minimumSize: Size(1120, 720),
       center: true,
-      backgroundColor: SfColors.bgDeep,
+      backgroundColor: SfColors.bg,
       titleBarStyle: TitleBarStyle.hidden,
       title: 'StartForge',
     );

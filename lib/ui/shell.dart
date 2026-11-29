@@ -35,9 +35,9 @@ class _AppShellState extends State<AppShell> {
   final Map<int, Widget> _pageCache = <int, Widget>{};
 
   static const _sections = [
-    ('开始菜单', Icons.widgets_rounded, '整理快捷方式与文件夹'),
-    ('应用库', Icons.apps_rounded, '扫描并添加所有应用'),
-    ('启动项', Icons.rocket_launch_rounded, '管理开机自启动'),
+    ('开始菜单', Icons.grid_view_rounded),
+    ('应用库', Icons.apps_rounded),
+    ('启动项', Icons.rocket_launch_rounded),
   ];
 
   @override
@@ -71,96 +71,65 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: SfColors.bg,
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF0B0F16), SfColors.bgDeep],
-          ),
-        ),
-        child: Column(
-          children: [
-            AppTitleBar(state: widget.state, section: _sections[_index].$1),
-            Expanded(
-              child: Row(
-                children: [
-                  _buildSidebar(),
-                  Expanded(
-                    child: ClipRect(
-                      child: IndexedStack(
-                        index: _index,
-                        children: List.generate(
-                          3,
-                          (index) => _pageCache[index] ?? const SizedBox.shrink(),
-                        ),
+      body: Column(
+        children: [
+          AppTitleBar(state: widget.state, section: _sections[_index].$1),
+          Expanded(
+            child: Row(
+              children: [
+                _buildSidebar(),
+                Expanded(
+                  child: ClipRect(
+                    child: IndexedStack(
+                      index: _index,
+                      children: List.generate(
+                        3,
+                        (index) => _pageCache[index] ?? const SizedBox.shrink(),
                       ),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildSidebar() {
     return Container(
-      width: 218,
+      width: 236,
       decoration: const BoxDecoration(
-        color: Color(0xFF090D13),
         border: Border(right: BorderSide(color: SfColors.borderSoft)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(18, 20, 18, 10),
-            child: Text(
-              '工作区',
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.2,
-                color: SfColors.textFaint,
-              ),
-            ),
-          ),
+          const SizedBox(height: 10),
           for (var i = 0; i < _sections.length; i++)
             _NavItem(
               icon: _sections[i].$2,
               label: _sections[i].$1,
-              subtitle: _sections[i].$3,
               active: _index == i,
               onTap: () => _select(i),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-            child: SfButton(
-              label: '打开启动台',
-              icon: Icons.grid_view_rounded,
-              kind: SfButtonKind.secondary,
-              dense: true,
-              expand: true,
-              onPressed: widget.launcher.show,
-            ),
-          ),
+          const SizedBox(height: 6),
+          _LauncherItem(onTap: widget.launcher.show),
           const Padding(
-            padding: EdgeInsets.fromLTRB(18, 7, 18, 0),
+            padding: EdgeInsets.fromLTRB(24, 8, 20, 0),
             child: Text(
-              '拦截 Win 键与开始按钮，随时呼出',
-              style: TextStyle(fontSize: 9, color: SfColors.textFaint, height: 1.4),
+              '按 Win 键或点击开始按钮，随时呼出启动台。',
+              style: TextStyle(fontSize: 10.5, color: SfColors.textFaint, height: 1.5),
             ),
           ),
           const Spacer(),
           _buildSystemCard(),
           const Padding(
-            padding: EdgeInsets.fromLTRB(18, 14, 18, 18),
+            padding: EdgeInsets.fromLTRB(22, 12, 20, 16),
             child: Text(
               'StartForge 1.0  ·  Windows',
-              style: TextStyle(fontSize: 9.5, color: SfColors.textFaint),
+              style: TextStyle(fontSize: 10, color: SfColors.textFaint),
             ),
           ),
         ],
@@ -178,18 +147,9 @@ class _AppShellState extends State<AppShell> {
           margin: const EdgeInsets.symmetric(horizontal: 12),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                (admin ? SfColors.success : SfColors.accent).withOpacity(0.12),
-                Colors.transparent,
-              ],
-            ),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: (admin ? SfColors.success : SfColors.accent).withOpacity(0.22),
-            ),
+            color: SfColors.surface,
+            borderRadius: BorderRadius.circular(SfRadius.lg),
+            border: Border.all(color: SfColors.borderSoft),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -197,19 +157,19 @@ class _AppShellState extends State<AppShell> {
               Row(
                 children: [
                   Container(
-                    width: 30,
-                    height: 30,
+                    width: 32,
+                    height: 32,
                     decoration: BoxDecoration(
-                      color: (admin ? SfColors.success : SfColors.accent).withOpacity(0.14),
-                      borderRadius: BorderRadius.circular(8),
+                      color: Colors.white.withOpacity(0.04),
+                      borderRadius: BorderRadius.circular(SfRadius.sm),
                     ),
                     child: Icon(
                       admin ? Icons.shield_rounded : Icons.person_outline_rounded,
                       size: 16,
-                      color: admin ? SfColors.success : SfColors.accent,
+                      color: admin ? SfColors.success : SfColors.textDim,
                     ),
                   ),
-                  const SizedBox(width: 9),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -217,19 +177,19 @@ class _AppShellState extends State<AppShell> {
                         Text(
                           admin ? '管理员模式' : '标准用户',
                           style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
                             color: SfColors.text,
                           ),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 1),
                         Text(
                           info == null
                               ? '正在读取系统信息…'
                               : '${info.userName}@${info.computerName}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 9.5, color: SfColors.textFaint),
+                          style: const TextStyle(fontSize: 10, color: SfColors.textFaint),
                         ),
                       ],
                     ),
@@ -240,8 +200,8 @@ class _AppShellState extends State<AppShell> {
               if (!admin)
                 SfButton(
                   label: '以管理员身份重启',
-                  icon: Icons.admin_panel_settings_rounded,
-                  kind: SfButtonKind.primary,
+                  icon: Icons.admin_panel_settings_outlined,
+                  kind: SfButtonKind.secondary,
                   dense: true,
                   expand: true,
                   onPressed: _restartAsAdmin,
@@ -249,7 +209,7 @@ class _AppShellState extends State<AppShell> {
               else
                 const Text(
                   '已解锁服务、注册表与全局菜单的完整管理能力。',
-                  style: TextStyle(fontSize: 9.5, color: SfColors.textDim, height: 1.5),
+                  style: TextStyle(fontSize: 10, color: SfColors.textDim, height: 1.5),
                 ),
             ],
           ),
@@ -269,14 +229,12 @@ class _NavItem extends StatefulWidget {
   const _NavItem({
     required this.icon,
     required this.label,
-    required this.subtitle,
     required this.active,
     required this.onTap,
   });
 
   final IconData icon;
   final String label;
-  final String subtitle;
   final bool active;
   final VoidCallback onTap;
 
@@ -297,67 +255,108 @@ class _NavItemState extends State<_NavItem> {
         onTap: widget.onTap,
         behavior: HitTestBehavior.opaque,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          duration: const Duration(milliseconds: 120),
+          height: 40,
+          margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             color: widget.active
-                ? SfColors.accent.withOpacity(0.12)
-                : (_hovered ? Colors.white.withOpacity(0.035) : Colors.transparent),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: widget.active ? SfColors.accent.withOpacity(0.25) : Colors.transparent,
-            ),
+                ? Colors.white.withOpacity(0.06)
+                : (_hovered ? Colors.white.withOpacity(0.04) : Colors.transparent),
+            borderRadius: BorderRadius.circular(SfRadius.sm),
           ),
           child: Row(
             children: [
-              Container(
-                width: 28,
-                height: 28,
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                width: 3,
+                height: 16,
                 decoration: BoxDecoration(
-                  color: widget.active
-                      ? SfColors.accent.withOpacity(0.16)
-                      : Colors.white.withOpacity(0.04),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  widget.icon,
-                  size: 15,
-                  color: widget.active ? SfColors.accent : SfColors.textDim,
+                  color: widget.active ? SfColors.accent : Colors.transparent,
+                  borderRadius: BorderRadius.circular(1.5),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 11),
+              Icon(
+                widget.icon,
+                size: 18,
+                color: widget.active ? SfColors.accent : SfColors.textDim,
+              ),
+              const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.label,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: widget.active ? FontWeight.w700 : FontWeight.w500,
-                        color: widget.active ? SfColors.text : SfColors.textDim,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      widget.subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 9.5, color: SfColors.textFaint),
-                    ),
-                  ],
-                ),
-              ),
-              if (widget.active)
-                Container(
-                  width: 4,
-                  height: 4,
-                  decoration: const BoxDecoration(
-                    color: SfColors.accent,
-                    shape: BoxShape.circle,
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: widget.active ? FontWeight.w600 : FontWeight.w400,
+                    color: widget.active ? SfColors.text : SfColors.textDim,
                   ),
                 ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LauncherItem extends StatefulWidget {
+  const _LauncherItem({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  State<_LauncherItem> createState() => _LauncherItemState();
+}
+
+class _LauncherItemState extends State<_LauncherItem> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        behavior: HitTestBehavior.opaque,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          height: 40,
+          margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: _hovered ? Colors.white.withOpacity(0.04) : Colors.transparent,
+            borderRadius: BorderRadius.circular(SfRadius.sm),
+          ),
+          child: Row(
+            children: [
+              const SizedBox(width: 3),
+              const SizedBox(width: 11),
+              const Icon(Icons.start_rounded, size: 18, color: SfColors.textDim),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  '打开启动台',
+                  style: TextStyle(fontSize: 13.5, color: SfColors.textDim),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.04),
+                  borderRadius: BorderRadius.circular(SfRadius.sm),
+                  border: Border.all(color: SfColors.borderSoft),
+                ),
+                child: const Text(
+                  'Win',
+                  style: TextStyle(fontSize: 9.5, color: SfColors.textFaint),
+                ),
+              ),
             ],
           ),
         ),

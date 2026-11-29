@@ -125,8 +125,8 @@ class _NewStartupDialogState extends State<_NewStartupDialog> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
-              color: const Color(0xFF0D1219),
-              borderRadius: BorderRadius.circular(8),
+              color: SfColors.control,
+              borderRadius: BorderRadius.circular(SfRadius.sm),
               border: Border.all(color: SfColors.borderSoft),
             ),
             child: DropdownButtonHideUnderline(
@@ -212,7 +212,7 @@ class _NewStartupDialogState extends State<_NewStartupDialog> {
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: SfColors.accent.withOpacity(0.07),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(SfRadius.sm),
               border: Border.all(color: SfColors.accent.withOpacity(0.2)),
             ),
             child: Text(
@@ -336,7 +336,7 @@ class _SwitchMethodDialogState extends State<_SwitchMethodDialog> {
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: SfColors.warning.withOpacity(0.08),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(SfRadius.sm),
                 border: Border.all(color: SfColors.warning.withOpacity(0.25)),
               ),
               child: const Text(
@@ -348,8 +348,8 @@ class _SwitchMethodDialogState extends State<_SwitchMethodDialog> {
           ],
           Container(
             decoration: BoxDecoration(
-              color: const Color(0xFF0D1219),
-              borderRadius: BorderRadius.circular(9),
+              color: SfColors.control,
+              borderRadius: BorderRadius.circular(SfRadius.sm),
               border: Border.all(color: SfColors.borderSoft),
             ),
             child: Column(

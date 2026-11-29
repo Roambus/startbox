@@ -99,8 +99,8 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
             Expanded(
               child: Container(
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0D1219),
-                  borderRadius: BorderRadius.circular(9),
+                  color: SfColors.control,
+                  borderRadius: BorderRadius.circular(SfRadius.sm),
                   border: Border.all(color: SfColors.borderSoft),
                 ),
                 child: ListView(
@@ -157,7 +157,7 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
           padding: EdgeInsets.only(left: 10.0 + (depth < 0 ? 0 : depth * 16), top: 7, bottom: 7, right: 8),
           decoration: BoxDecoration(
             color: selected ? SfColors.accent.withOpacity(0.12) : Colors.transparent,
-            borderRadius: BorderRadius.circular(7),
+            borderRadius: BorderRadius.circular(SfRadius.sm),
             border: Border.all(
               color: selected ? SfColors.accent.withOpacity(0.35) : Colors.transparent,
             ),

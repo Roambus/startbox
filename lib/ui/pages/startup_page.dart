@@ -240,7 +240,7 @@ class _StartupPageState extends State<StartupPage> {
           child: _statCard(Icons.pause_circle_outline_rounded, '已禁用', '${_entries.length - _enabledCount}', SfColors.warning),
         ),
         const SizedBox(width: 10),
-        Expanded(child: _statCard(Icons.shield_outlined, '管理员权限', '$_adminCount', SfColors.accent2)),
+        Expanded(child: _statCard(Icons.shield_outlined, '管理员权限', '$_adminCount', SfColors.textDim)),
       ],
     );
   }
@@ -249,8 +249,8 @@ class _StartupPageState extends State<StartupPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
       decoration: BoxDecoration(
-        color: SfColors.surfaceHigh,
-        borderRadius: BorderRadius.circular(11),
+        color: SfColors.surface,
+        borderRadius: BorderRadius.circular(SfRadius.lg),
         border: Border.all(color: SfColors.borderSoft),
       ),
       child: Row(
@@ -259,10 +259,10 @@ class _StartupPageState extends State<StartupPage> {
             width: 30,
             height: 30,
             decoration: BoxDecoration(
-              color: color.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(8),
+              color: color.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(SfRadius.sm),
             ),
-            child: Icon(icon, size: 15, color: color),
+            child: Icon(icon, size: 17, color: color),
           ),
           const SizedBox(width: 10),
           Column(
@@ -270,10 +270,10 @@ class _StartupPageState extends State<StartupPage> {
             children: [
               Text(
                 value,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: SfColors.text),
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: SfColors.text),
               ),
               const SizedBox(height: 1),
-              Text(label, style: const TextStyle(fontSize: 9.5, color: SfColors.textFaint)),
+              Text(label, style: const TextStyle(fontSize: 10, color: SfColors.textFaint)),
             ],
           ),
         ],
@@ -313,13 +313,13 @@ class _StartupPageState extends State<StartupPage> {
       child: GestureDetector(
         onTap: () => setState(() => _group = group),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          duration: const Duration(milliseconds: 120),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: active ? SfColors.accent.withOpacity(0.14) : Colors.transparent,
-            borderRadius: BorderRadius.circular(7),
+            color: active ? SfColors.accent.withOpacity(0.12) : Colors.transparent,
+            borderRadius: BorderRadius.circular(SfRadius.sm),
             border: Border.all(
-              color: active ? SfColors.accent.withOpacity(0.4) : SfColors.borderSoft,
+              color: active ? SfColors.accent.withOpacity(0.35) : SfColors.borderSoft,
             ),
           ),
           child: Row(
@@ -420,14 +420,14 @@ class _StartupPageState extends State<StartupPage> {
             width: 3,
             height: 12,
             decoration: BoxDecoration(
-              color: _groupColor(group),
+              color: SfColors.accent,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
           const SizedBox(width: 7),
           Text(
             group.label,
-            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: SfColors.text),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: SfColors.text),
           ),
           const SizedBox(width: 7),
           Text(
@@ -439,18 +439,6 @@ class _StartupPageState extends State<StartupPage> {
     );
   }
 
-  Color _groupColor(StartupGroup group) {
-    switch (group) {
-      case StartupGroup.folder:
-        return SfColors.warning;
-      case StartupGroup.registry:
-        return SfColors.info;
-      case StartupGroup.task:
-        return SfColors.accent2;
-      case StartupGroup.service:
-        return SfColors.success;
-    }
-  }
 
   Widget _entryRow(StartupEntry entry) {
     final busy = _busyIds.contains(entry.id);
@@ -461,7 +449,7 @@ class _StartupPageState extends State<StartupPage> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
             color: hovered ? SfColors.surfaceHover : SfColors.surface,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(SfRadius.lg),
             border: Border.all(color: SfColors.borderSoft),
           ),
           child: Row(
@@ -490,10 +478,10 @@ class _StartupPageState extends State<StartupPage> {
                           ),
                         ),
                         const SizedBox(width: 7),
-                        SfBadge(text: entry.source.shortLabel, color: _groupColor(entry.source.group), dense: true),
+                        SfBadge(text: entry.source.shortLabel, color: SfColors.textDim, dense: true),
                         if (entry.admin) ...[
                           const SizedBox(width: 4),
-                          const SfBadge(text: '管理员', color: SfColors.accent2, icon: Icons.shield_rounded, dense: true),
+                          const SfBadge(text: '管理员', color: SfColors.warning, icon: Icons.shield_rounded, dense: true),
                         ],
                         if (entry.requiresAdmin) ...[
                           const SizedBox(width: 4),
@@ -532,9 +520,12 @@ class _StartupPageState extends State<StartupPage> {
                   child: CircularProgressIndicator(strokeWidth: 1.8),
                 )
               else
-                Switch(
-                  value: entry.enabled,
-                  onChanged: (value) => _toggle(entry, value),
+                Transform.scale(
+                  scale: 0.85,
+                  child: Switch(
+                    value: entry.enabled,
+                    onChanged: (value) => _toggle(entry, value),
+                  ),
                 ),
               PopupMenuButton<String>(
                 tooltip: '更多操作',

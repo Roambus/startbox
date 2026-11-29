@@ -343,14 +343,9 @@ class _StartMenuPageState extends State<StartMenuPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            SfColors.accent.withOpacity(0.14),
-            SfColors.accent2.withOpacity(0.08),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: SfColors.accent.withOpacity(0.3)),
+        color: SfColors.surface,
+        borderRadius: BorderRadius.circular(SfRadius.lg),
+        border: Border.all(color: SfColors.borderSoft),
       ),
       child: Row(
         children: [
@@ -358,24 +353,24 @@ class _StartMenuPageState extends State<StartMenuPage> {
             width: 32,
             height: 32,
             decoration: BoxDecoration(
-              color: SfColors.accent.withOpacity(0.16),
-              borderRadius: BorderRadius.circular(9),
+              color: SfColors.accent.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(SfRadius.sm),
             ),
             child: const Icon(Icons.merge_rounded, size: 16, color: SfColors.accent),
           ),
-          const SizedBox(width: 11),
+          const SizedBox(width: 12),
           const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   '检测到全局开始菜单',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: SfColors.text),
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: SfColors.text),
                 ),
                 SizedBox(height: 2),
                 Text(
                   '合并全局菜单到当前用户并删除全局文件夹，获得对所有用户生效的绝对管理。',
-                  style: TextStyle(fontSize: 10.5, color: SfColors.textDim),
+                  style: TextStyle(fontSize: 11, color: SfColors.textDim),
                 ),
               ],
             ),
@@ -434,7 +429,7 @@ class _StartMenuPageState extends State<StartMenuPage> {
       key: _listKey,
       decoration: BoxDecoration(
         color: SfColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(SfRadius.lg),
         border: Border.all(color: SfColors.borderSoft),
       ),
       child: Column(
@@ -476,11 +471,11 @@ class _StartMenuPageState extends State<StartMenuPage> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: dropActive ? SfColors.accent.withOpacity(0.1) : Colors.transparent,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(SfRadius.lg)),
           ),
           child: Row(
             children: [
-              const Icon(Icons.folder_special_outlined, size: 14, color: SfColors.accent2),
+              const Icon(Icons.folder_special_outlined, size: 14, color: SfColors.accent),
               const SizedBox(width: 7),
               const Text(
                 '用户开始菜单',
@@ -517,8 +512,8 @@ class _StartMenuPageState extends State<StartMenuPage> {
           margin: EdgeInsets.only(left: 10.0 + row.depth * 18, right: 10, top: 2, bottom: 2),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           decoration: BoxDecoration(
-            color: hovered ? SfColors.surfaceHover : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
+            color: hovered ? Colors.white.withOpacity(0.04) : Colors.transparent,
+            borderRadius: BorderRadius.circular(SfRadius.sm),
           ),
           child: Row(
             children: [
@@ -557,22 +552,22 @@ class _StartMenuPageState extends State<StartMenuPage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w400,
                         color: SfColors.text,
                       ),
                     ),
                     if (node.isFolder)
                       Text(
                         '${node.children.length} 个项目',
-                        style: const TextStyle(fontSize: 9.5, color: SfColors.textFaint),
+                        style: const TextStyle(fontSize: 10, color: SfColors.textFaint),
                       )
                     else
                       Text(
                         node.target ?? node.typeLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 9.5, color: SfColors.textFaint),
+                        style: const TextStyle(fontSize: 10, color: SfColors.textFaint),
                       ),
                   ],
                 ),
@@ -661,7 +656,7 @@ class _StartMenuPageState extends State<StartMenuPage> {
             duration: const Duration(milliseconds: 120),
             decoration: BoxDecoration(
               color: active ? SfColors.accent.withOpacity(0.12) : Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(SfRadius.sm),
               border: Border.all(
                 color: active ? SfColors.accent.withOpacity(0.45) : Colors.transparent,
               ),
