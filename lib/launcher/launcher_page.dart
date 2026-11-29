@@ -274,7 +274,7 @@ class _LauncherPageState extends State<LauncherPage> {
       if (entry.node != null && entry.isFolder) {
         return;
       }
-      await widget.launcher.hide();
+      await widget.launcher.hide(focusAfter: false);
     } catch (error) {
       if (!mounted) return;
       showAppToast(context, error is AppException ? error.message : error.toString(), error: true);
@@ -411,6 +411,7 @@ class _LauncherPageState extends State<LauncherPage> {
   Future<void> _openFileHit(FileHit hit) async {
     try {
       await _startMenu.launch(hit.path);
+      await widget.launcher.hide(focusAfter: false);
     } catch (error) {
       if (!mounted) return;
       showAppToast(context, error is AppException ? error.message : error.toString(), error: true);

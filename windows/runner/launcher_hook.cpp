@@ -92,14 +92,14 @@ void LauncherHook::Uninstall() {
   win_vk_ = VK_LWIN;
 }
 
-void LauncherHook::Trigger() {
+void LauncherHook::Trigger(int source) {
   const ULONGLONG now = GetTickCount64();
   if (now - last_trigger_ < 350) {
     return;
   }
   last_trigger_ = now;
   if (host_) {
-    PostMessageW(host_, kLauncherToggleMessage, 0, 0);
+    PostMessageW(host_, kLauncherToggleMessage, static_cast<WPARAM>(source), 0);
   }
 }
 
@@ -137,7 +137,7 @@ LRESULT CALLBACK LauncherHook::KeyboardProc(int code, WPARAM wparam,
         self.win_injected_ = false;
       } else {
         // 单独按下并松开：唤起自制启动台。
-        self.Trigger();
+        self.Trigger(1);
       }
       return 1;
     }
@@ -180,6 +180,6 @@ void CALLBACK LauncherHook::WinEventProc(HWINEVENTHOOK /*hook*/, DWORD event,
   if (GetTickCount64() - self.last_combo_ < 600) {
     return;
   }
-  self.Trigger();
+  self.Trigger(2);
   SuppressStartMenu(hwnd);
 }

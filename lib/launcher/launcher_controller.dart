@@ -21,6 +21,7 @@ class LauncherController extends ChangeNotifier with WindowListener {
   bool _busy = false;
   bool _restoring = false;
   int _dialogLocks = 0;
+  DateTime? _hiddenByBlurAt;
 
   Rect? _savedBounds;
   bool _savedOnTop = false;
@@ -62,6 +63,14 @@ class LauncherController extends ChangeNotifier with WindowListener {
     return settings.value.launcherSizeFor(screen);
   }
 
+  /// 刚刚因为点击启动台外部而关闭：用于忽略这次点击顺带触发的开始菜单事件，
+  /// 避免启动台刚关掉又被重新打开。
+  bool consumeBlurClose() {
+    final at = _hiddenByBlurAt;
+    _hiddenByBlurAt = null;
+    return at != null && DateTime.now().difference(at).inMilliseconds < 600;
+  }
+
   Future<void> toggle() => visible ? hide() : show();
 
   Future<void> show() async {
@@ -100,7 +109,7 @@ class LauncherController extends ChangeNotifier with WindowListener {
     notifyListeners();
   }
 
-  Future<void> hide() async {
+  Future<void> hide({bool focusAfter = true}) async {
     if (!visible) return;
     visible = false;
     notifyListeners();
@@ -120,7 +129,7 @@ class LauncherController extends ChangeNotifier with WindowListener {
       }
       if (!_wasVisible || _wasMinimized) {
         await windowManager.hide();
-      } else {
+      } else if (focusAfter) {
         await windowManager.focus();
       }
     } catch (_) {
@@ -154,7 +163,8 @@ class LauncherController extends ChangeNotifier with WindowListener {
   void onWindowBlur() {
     // 启动台在前台时，点击外部（或切到其他窗口）自动关闭。
     if (!visible || _busy || _restoring || _dialogLocks > 0) return;
-    hide();
+    _hiddenByBlurAt = DateTime.now();
+    hide(focusAfter: false);
   }
 
   Future<void> _persistSize() async {

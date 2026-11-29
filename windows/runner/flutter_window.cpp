@@ -4,6 +4,7 @@
 #include <flutter/standard_method_codec.h>
 
 #include <optional>
+#include <utility>
 #include <variant>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -90,7 +91,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               LPARAM const lparam) noexcept {
   if (message == kLauncherToggleMessage) {
     if (launcher_channel_) {
-      launcher_channel_->InvokeMethod("toggle", nullptr);
+      auto source = std::make_unique<flutter::EncodableValue>(
+          static_cast<int32_t>(wparam));
+      launcher_channel_->InvokeMethod("toggle", std::move(source));
     }
     return 0;
   }

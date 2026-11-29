@@ -25,7 +25,8 @@ class LauncherHook {
                                     LONG id_object, LONG id_child,
                                     DWORD event_thread, DWORD event_time);
 
-  void Trigger();
+  // source: 1 = Win 键，2 = 点击开始按钮/原生开始菜单
+  void Trigger(int source);
 
   HWND host_ = nullptr;
   HHOOK keyboard_hook_ = nullptr;
