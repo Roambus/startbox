@@ -34,6 +34,7 @@ class LauncherHook {
   bool win_injected_ = false;  // 是否已向系统注入 Win 按下（Win 组合键）
   WORD win_vk_ = VK_LWIN;      // 当前按下的 Win 键
   ULONGLONG last_trigger_ = 0;
+  ULONGLONG last_combo_ = 0;   // 最近一次 Win 组合键，避免误伤 Win+X 等系统菜单
 };
 
 // 发送给宿主窗口，请求切换启动台。

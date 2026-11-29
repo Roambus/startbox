@@ -151,6 +151,7 @@ LRESULT CALLBACK LauncherHook::KeyboardProc(int code, WPARAM wparam,
       self.win_injected_ = true;
       SendKey(self.win_vk_, true, self.win_vk_ == VK_RWIN);
     }
+    self.last_combo_ = GetTickCount64();
     SendKey(static_cast<WORD>(info->vkCode), key_down, IsExtended(info));
     return 1;
   }
@@ -175,6 +176,10 @@ void CALLBACK LauncherHook::WinEventProc(HWINEVENTHOOK /*hook*/, DWORD event,
     return;
   }
   LauncherHook& self = Instance();
+  // 刚用过 Win+X 等组合键时，系统可能在同一个宿主里弹出菜单，不要拦截。
+  if (GetTickCount64() - self.last_combo_ < 600) {
+    return;
+  }
   self.Trigger();
   SuppressStartMenu(hwnd);
 }
