@@ -1,11 +1,17 @@
 #include "flutter_window.h"
 
+#include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
 
 #include <optional>
+#include <variant>
 
 #include "flutter/generated_plugin_registrant.h"
 #include "launcher_hook.h"
+
+#ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
+#define DWMWA_USE_IMMERSIVE_DARK_MODE 20
+#endif
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -36,6 +42,25 @@ bool FlutterWindow::OnCreate() {
           &flutter::StandardMethodCodec::GetInstance());
   LauncherHook::Instance().Install(GetHandle());
 
+  theme_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "startforge/theme",
+          &flutter::StandardMethodCodec::GetInstance());
+  theme_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() == "setDark") {
+          const bool* dark = std::get_if<bool>(call.arguments());
+          BOOL value = (dark != nullptr && *dark) ? TRUE : FALSE;
+          DwmSetWindowAttribute(GetHandle(), DWMWA_USE_IMMERSIVE_DARK_MODE,
+                                &value, sizeof(value));
+          result->Success();
+          return;
+        }
+        result->NotImplemented();
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -50,6 +75,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   LauncherHook::Instance().Uninstall();
+  theme_channel_.reset();
   launcher_channel_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

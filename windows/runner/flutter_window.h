@@ -34,6 +34,10 @@ class FlutterWindow : public Win32Window {
   // 原生开始菜单拦截 → Flutter 启动台。
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       launcher_channel_;
+
+  // Flutter 深浅色 → DWM 边框主题。
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      theme_channel_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

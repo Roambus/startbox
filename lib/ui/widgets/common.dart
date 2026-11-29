@@ -562,11 +562,10 @@ class SfDialog extends StatelessWidget {
             ),
           ],
         ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
@@ -607,7 +606,11 @@ class SfDialog extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 18),
-              child,
+              Flexible(
+                child: SingleChildScrollView(
+                  child: child,
+                ),
+              ),
               if (actions.isNotEmpty) ...[
                 const SizedBox(height: 20),
                 Row(
@@ -621,7 +624,6 @@ class SfDialog extends StatelessWidget {
                 ),
               ],
             ],
-          ),
         ),
       ),
     );

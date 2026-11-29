@@ -142,6 +142,7 @@ class SfColors {
   static Color get warning => _palette.warning;
   static Color get danger => _palette.danger;
   static Color get info => _palette.info;
+  static Color get folder => const Color(0xFFE8A33D);
 }
 
 /// WinUI 控件圆角：控件 4，卡片/浮出层 8。
@@ -253,6 +254,16 @@ ThemeData buildSfTheme(Brightness brightness) {
         return p.isDark ? const Color(0x66FFFFFF) : const Color(0x66000000);
       }),
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    sliderTheme: SliderThemeData(
+      trackHeight: 2,
+      activeTrackColor: p.accent,
+      inactiveTrackColor: p.isDark ? const Color(0x33FFFFFF) : const Color(0x33000000),
+      thumbColor: p.accent,
+      overlayColor: p.accent.withOpacity(0.12),
+      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 9, elevation: 0),
+      overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+      showValueIndicator: ShowValueIndicator.never,
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'launcher/launcher_controller.dart';
@@ -27,6 +28,18 @@ class StartForgeApp extends StatefulWidget {
 }
 
 class _StartForgeAppState extends State<StartForgeApp> with WidgetsBindingObserver {
+  static const _themeChannel = MethodChannel('startforge/theme');
+  bool? _lastDark;
+
+  void _syncNativeTheme() {
+    final dark = _resolvedBrightness() == Brightness.dark;
+    if (dark == _lastDark) return;
+    _lastDark = dark;
+    if (Platform.isWindows) {
+      _themeChannel.invokeMethod<void>('setDark', dark).catchError((_) {});
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -78,6 +91,7 @@ class _StartForgeAppState extends State<StartForgeApp> with WidgetsBindingObserv
   @override
   Widget build(BuildContext context) {
     SfColors.apply(_resolvedBrightness());
+    _syncNativeTheme();
     return AnimatedBuilder(
       animation: widget.launcher,
       builder: (context, _) {

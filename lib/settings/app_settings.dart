@@ -115,7 +115,8 @@ class SettingsController extends ChangeNotifier {
     final env = Platform.environment;
     final base = Platform.isWindows
         ? env['APPDATA']
-        : (env['XDG_CONFIG_HOME'] ?? env['HOME']);
+        : (env['XDG_CONFIG_HOME'] ??
+            (env['HOME'] == null ? null : '${env['HOME']}/.config'));
     if (base == null || base.trim().isEmpty) return null;
     return Directory('$base${Platform.pathSeparator}StartForge');
   }

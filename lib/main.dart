@@ -37,6 +37,14 @@ Future<void> main(List<String> args) async {
   final launcher = LauncherController(settings: settings);
   LauncherBridge.install(launcher);
 
+  // 先按设置/系统解析一次调色板，避免窗口出现时底色闪烁。
+  final initialDark = settings.value.themeMode == SfThemeMode.light
+      ? false
+      : (settings.value.themeMode == SfThemeMode.dark ||
+          WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+              Brightness.dark);
+  SfColors.apply(initialDark ? Brightness.dark : Brightness.light);
+
   if (Platform.isWindows) {
     final options = WindowOptions(
       size: const Size(1320, 860),

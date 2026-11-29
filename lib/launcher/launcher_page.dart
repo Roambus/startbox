@@ -747,18 +747,10 @@ class _LauncherPageState extends State<LauncherPage> {
     final tree = _tree;
     final folders = tree == null
         ? const <StartMenuNode>[]
-        : [
-            for (final child in tree.root.children)
-              if (child.isFolder) ...[
-                child,
-                for (final nested in child.children)
-                  if (nested.isFolder) nested,
-                for (final nested in child.children)
-                  if (nested.isFolder)
-                    for (final deep in nested.children)
-                      if (deep.isFolder) deep,
-              ],
-          ];
+        : tree.root
+            .collectFolders()
+            .where((folder) => folder.path.toLowerCase() != tree.root.path.toLowerCase())
+            .toList();
     return Row(
       children: [
         Text(
@@ -885,10 +877,10 @@ class _LauncherPageState extends State<LauncherPage> {
                       width: 32,
                       height: 32,
                       decoration: BoxDecoration(
-                        color: SfColors.warning.withOpacity(0.14),
+                        color: SfColors.folder.withOpacity(0.16),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: Icon(Icons.folder_rounded, size: 20, color: SfColors.warning),
+                      child: Icon(Icons.folder_rounded, size: 20, color: SfColors.folder),
                     )
                   else
                     AppAvatar(name: entry.name, iconPath: entry.iconPath, size: 32, radius: 8),
@@ -929,8 +921,8 @@ class _LauncherPageState extends State<LauncherPage> {
       children: [
         _searchHeader('应用', '支持首字母与拼音 · ${apps.length}'),
         const SizedBox(height: 4),
-        Expanded(
-          flex: 3,
+        SizedBox(
+          height: apps.isEmpty ? 44 : (apps.length * 42).clamp(42, 190).toDouble(),
           child: _appsLoading && _apps == null
               ? _lineHint('正在扫描应用库…', spinner: true)
               : (_appsError != null
@@ -1074,7 +1066,7 @@ class _LauncherPageState extends State<LauncherPage> {
                   Icon(
                     hit.isFolder ? Icons.folder_rounded : Icons.insert_drive_file_outlined,
                     size: 20,
-                    color: hit.isFolder ? SfColors.warning : SfColors.textDim,
+                    color: hit.isFolder ? SfColors.folder : SfColors.textDim,
                   ),
                   const SizedBox(width: 9),
                   Expanded(
