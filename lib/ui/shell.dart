@@ -5,7 +5,9 @@ import '../services/apps_service.dart';
 import '../services/start_menu_service.dart';
 import '../services/startup_service.dart';
 import '../services/system_service.dart';
+import '../settings/app_settings.dart';
 import '../state/app_state.dart';
+import 'dialogs/settings_dialog.dart';
 import 'pages/apps_page.dart';
 import 'pages/start_menu_page.dart';
 import 'pages/startup_page.dart';
@@ -18,10 +20,12 @@ class AppShell extends StatefulWidget {
     super.key,
     required this.state,
     required this.launcher,
+    required this.settings,
   });
 
   final AppState state;
   final LauncherController launcher;
+  final SettingsController settings;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -116,6 +120,12 @@ class _AppShellState extends State<AppShell> {
             ),
           const SizedBox(height: 6),
           _LauncherItem(onTap: widget.launcher.show),
+          _NavItem(
+            icon: Icons.settings_outlined,
+            label: '设置',
+            active: false,
+            onTap: _openSettings,
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 8, 20, 0),
             child: Text(
@@ -215,6 +225,15 @@ class _AppShellState extends State<AppShell> {
           ),
         );
       },
+    );
+  }
+
+  Future<void> _openSettings() async {
+    await showSettingsDialog(
+      context,
+      settings: widget.settings,
+      launcher: widget.launcher,
+      startMenu: _startMenuService,
     );
   }
 

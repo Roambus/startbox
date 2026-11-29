@@ -45,11 +45,15 @@ class SettingsDialog extends StatefulWidget {
 
 class _SettingsDialogState extends State<SettingsDialog> {
   AppSettings get _value => widget.settings.value;
+  Size? _screen;
 
   @override
   void initState() {
     super.initState();
     widget.settings.addListener(_onChanged);
+    widget.launcher.screenSize().then((size) {
+      if (mounted && size != null) setState(() => _screen = size);
+    }).catchError((_) {});
   }
 
   @override
@@ -79,7 +83,6 @@ class _SettingsDialogState extends State<SettingsDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final size = Size(_value.launcherWidth, _value.launcherHeight);
     return SfDialog(
       width: 560,
       title: '设置',
@@ -154,29 +157,31 @@ class _SettingsDialogState extends State<SettingsDialog> {
           const SizedBox(height: 10),
           _sectionLabel('启动台'),
           _row(
-            title: '启动台尺寸',
-            description: '${size.width.round()} × ${size.height.round()}，也可以直接拖动启动台右下角调整。',
+            title: '启动台尺寸（按屏幕百分比）',
+            description: _screen == null
+                ? '按主屏幕可见区域计算，也可以直接拖动启动台右下角调整。'
+                : '主屏幕 ${_screen!.width.round()} × ${_screen!.height.round()}，'
+                    '当前约 ${_value.launcherSizeFor(_screen!).width.round()} × '
+                    '${_value.launcherSizeFor(_screen!).height.round()}。',
             control: const SizedBox.shrink(),
           ),
           _sliderLine(
-            '宽度',
-            _value.launcherWidth,
-            640,
-            1400,
-            (next) => widget.settings.mutate((s) => s.launcherWidth = next),
-            () => widget.launcher.applyLauncherSize(
-              Size(_value.launcherWidth, _value.launcherHeight),
-            ),
+            '宽度占比',
+            _value.launcherWidthPercent * 100,
+            30,
+            90,
+            (next) => widget.settings.mutate((s) => s.launcherWidthPercent = next / 100),
+            () => widget.launcher.applyFromSettings(),
+            suffix: '${(_value.launcherWidthPercent * 100).round()}%',
           ),
           _sliderLine(
-            '高度',
-            _value.launcherHeight,
-            480,
-            1000,
-            (next) => widget.settings.mutate((s) => s.launcherHeight = next),
-            () => widget.launcher.applyLauncherSize(
-              Size(_value.launcherWidth, _value.launcherHeight),
-            ),
+            '高度占比',
+            _value.launcherHeightPercent * 100,
+            40,
+            95,
+            (next) => widget.settings.mutate((s) => s.launcherHeightPercent = next / 100),
+            () => widget.launcher.applyFromSettings(),
+            suffix: '${(_value.launcherHeightPercent * 100).round()}%',
           ),
           const SizedBox(height: 6),
           _row(

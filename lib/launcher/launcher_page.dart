@@ -17,7 +17,6 @@ import '../services/start_menu_service.dart';
 import '../services/web_search_service.dart';
 import '../settings/app_settings.dart';
 import '../state/app_state.dart';
-import '../ui/dialogs/settings_dialog.dart';
 import '../ui/dialogs/start_menu_dialogs.dart';
 import '../ui/theme.dart';
 import '../ui/widgets/common.dart';
@@ -570,6 +569,7 @@ class _LauncherPageState extends State<LauncherPage> {
   }
 
   Future<void> _addFile() async {
+    widget.launcher.beginDialog();
     try {
       final source = await _startMenu.pickAnyFile();
       if (source == null) return;
@@ -577,10 +577,13 @@ class _LauncherPageState extends State<LauncherPage> {
     } catch (error) {
       if (!mounted) return;
       showAppToast(context, error is AppException ? error.message : error.toString(), error: true);
+    } finally {
+      widget.launcher.endDialog();
     }
   }
 
   Future<void> _addFolder() async {
+    widget.launcher.beginDialog();
     try {
       final source = await _startMenu.pickFolder();
       if (source == null) return;
@@ -588,16 +591,9 @@ class _LauncherPageState extends State<LauncherPage> {
     } catch (error) {
       if (!mounted) return;
       showAppToast(context, error is AppException ? error.message : error.toString(), error: true);
+    } finally {
+      widget.launcher.endDialog();
     }
-  }
-
-  Future<void> _openSettings() async {
-    await showSettingsDialog(
-      context,
-      settings: widget.settings,
-      launcher: widget.launcher,
-      startMenu: _startMenu,
-    );
   }
 
   @override
@@ -1295,10 +1291,10 @@ class _LauncherPageState extends State<LauncherPage> {
           style: TextStyle(fontSize: 10, color: SfColors.textFaint),
         ),
         const SizedBox(width: 12),
-        _FooterIcon(
+        const _FooterIcon(
           icon: Icons.settings_outlined,
-          tooltip: '设置',
-          onTap: _openSettings,
+          tooltip: 'Windows 设置',
+          onTap: PowerService.openWindowsSettings,
         ),
         const SizedBox(width: 2),
         _buildPowerMenu(),

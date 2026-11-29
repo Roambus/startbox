@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show Size;
 
 import 'package:flutter/foundation.dart';
 
@@ -24,8 +25,9 @@ enum SfThemeMode {
 class AppSettings {
   SfThemeMode themeMode;
   double windowOpacity;
-  double launcherWidth;
-  double launcherHeight;
+  /// 启动台尺寸按主屏幕可见区域的比例保存（0.30 - 0.90 / 0.40 - 0.95）。
+  double launcherWidthPercent;
+  double launcherHeightPercent;
   String? backgroundPath;
   double backgroundOpacity;
   double backgroundBlur;
@@ -33,8 +35,8 @@ class AppSettings {
   AppSettings({
     this.themeMode = SfThemeMode.system,
     this.windowOpacity = 1,
-    this.launcherWidth = 900,
-    this.launcherHeight = 640,
+    this.launcherWidthPercent = 0.47,
+    this.launcherHeightPercent = 0.6,
     this.backgroundPath,
     this.backgroundOpacity = 1,
     this.backgroundBlur = 0,
@@ -50,8 +52,8 @@ class AppSettings {
     return AppSettings(
       themeMode: SfThemeMode.parse(json['themeMode']),
       windowOpacity: number(json['windowOpacity'], 1).clamp(0.5, 1),
-      launcherWidth: number(json['launcherWidth'], 900).clamp(640, 1400),
-      launcherHeight: number(json['launcherHeight'], 640).clamp(480, 1000),
+      launcherWidthPercent: number(json['launcherWidthPercent'], 0.47).clamp(0.3, 0.9),
+      launcherHeightPercent: number(json['launcherHeightPercent'], 0.6).clamp(0.4, 0.95),
       backgroundPath: (path == null || path.trim().isEmpty) ? null : path,
       backgroundOpacity: number(json['backgroundOpacity'], 1).clamp(0.1, 1),
       backgroundBlur: number(json['backgroundBlur'], 0).clamp(0, 30),
@@ -61,18 +63,27 @@ class AppSettings {
   Map<String, dynamic> toJson() => {
         'themeMode': themeMode.name,
         'windowOpacity': windowOpacity,
-        'launcherWidth': launcherWidth,
-        'launcherHeight': launcherHeight,
+        'launcherWidthPercent': launcherWidthPercent,
+        'launcherHeightPercent': launcherHeightPercent,
         'backgroundPath': backgroundPath,
         'backgroundOpacity': backgroundOpacity,
         'backgroundBlur': backgroundBlur,
       };
 
+  /// 根据主屏幕可见尺寸计算启动台实际大小，并保证最小可用尺寸。
+  Size launcherSizeFor(Size screen) {
+    final minWidth = screen.width < 640 ? screen.width : 640.0;
+    final minHeight = screen.height < 480 ? screen.height : 480.0;
+    final width = (screen.width * launcherWidthPercent).clamp(minWidth, screen.width);
+    final height = (screen.height * launcherHeightPercent).clamp(minHeight, screen.height);
+    return Size(width, height);
+  }
+
   AppSettings copy() => AppSettings(
         themeMode: themeMode,
         windowOpacity: windowOpacity,
-        launcherWidth: launcherWidth,
-        launcherHeight: launcherHeight,
+        launcherWidthPercent: launcherWidthPercent,
+        launcherHeightPercent: launcherHeightPercent,
         backgroundPath: backgroundPath,
         backgroundOpacity: backgroundOpacity,
         backgroundBlur: backgroundBlur,

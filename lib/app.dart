@@ -107,7 +107,11 @@ class _StartForgeAppState extends State<StartForgeApp> with WidgetsBindingObserv
                   launcher: widget.launcher,
                   settings: widget.settings,
                 )
-              : AppShell(state: widget.state, launcher: widget.launcher),
+              : AppShell(
+                  state: widget.state,
+                  launcher: widget.launcher,
+                  settings: widget.settings,
+                ),
         );
       },
     );
