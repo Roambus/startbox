@@ -6,6 +6,10 @@ analyzer:
     - build/**
     - windows/**
     - linux/**
+    - android/**
+    - ios/**
+    - web/**
+    - macos/**
   errors:
     # Kept intentionally for compatibility with older Flutter versions.
     deprecated_member_use: ignore
