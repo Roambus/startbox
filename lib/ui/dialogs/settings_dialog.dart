@@ -1,0 +1,341 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import '../../core/ps_runner.dart';
+import '../../launcher/launcher_controller.dart';
+import '../../services/power_service.dart';
+import '../../services/start_menu_service.dart';
+import '../../settings/app_settings.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+
+Future<void> showSettingsDialog(
+  BuildContext context, {
+  required SettingsController settings,
+  required LauncherController launcher,
+  required StartMenuService startMenu,
+}) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: Colors.black.withOpacity(0.45),
+    builder: (dialogContext) => SettingsDialog(
+      settings: settings,
+      launcher: launcher,
+      startMenu: startMenu,
+    ),
+  );
+}
+
+class SettingsDialog extends StatefulWidget {
+  const SettingsDialog({
+    super.key,
+    required this.settings,
+    required this.launcher,
+    required this.startMenu,
+  });
+
+  final SettingsController settings;
+  final LauncherController launcher;
+  final StartMenuService startMenu;
+
+  @override
+  State<SettingsDialog> createState() => _SettingsDialogState();
+}
+
+class _SettingsDialogState extends State<SettingsDialog> {
+  AppSettings get _value => widget.settings.value;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.settings.addListener(_onChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.settings.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _pickBackground() async {
+    try {
+      final path = await widget.startMenu.pickImage();
+      if (path == null) return;
+      await widget.settings.mutate((s) => s.backgroundPath = path);
+    } catch (error) {
+      if (!mounted) return;
+      showAppToast(
+        context,
+        error is AppException ? error.message : error.toString(),
+        error: true,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = Size(_value.launcherWidth, _value.launcherHeight);
+    return SfDialog(
+      width: 560,
+      title: '设置',
+      subtitle: '外观、启动台与系统',
+      icon: Icons.settings_outlined,
+      actions: [
+        const SfButton(
+          label: '打开 Windows 设置',
+          icon: Icons.open_in_new_rounded,
+          kind: SfButtonKind.secondary,
+          onPressed: PowerService.openWindowsSettings,
+        ),
+        SfButton(
+          label: '完成',
+          kind: SfButtonKind.primary,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionLabel('外观'),
+          _row(
+            title: '颜色模式',
+            description: '跟随系统时会随 Windows 的深浅色自动切换。',
+            control: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final mode in SfThemeMode.values) ...[
+                  if (mode != SfThemeMode.values.first) const SizedBox(width: 6),
+                  SfButton(
+                    label: mode.label,
+                    dense: true,
+                    kind: _value.themeMode == mode
+                        ? SfButtonKind.primary
+                        : SfButtonKind.secondary,
+                    onPressed: () => widget.settings.mutate((s) => s.themeMode = mode),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          _row(
+            title: '窗口不透明度',
+            description: '让整个窗口呈现半透明效果，模拟 Windows 11 的透明效果。',
+            control: SizedBox(
+              width: 190,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Slider(
+                      value: _value.windowOpacity,
+                      min: 0.5,
+                      max: 1,
+                      onChanged: (next) =>
+                          widget.settings.mutate((s) => s.windowOpacity = next),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 40,
+                    child: Text(
+                      '${(_value.windowOpacity * 100).round()}%',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontSize: 11, color: SfColors.textDim),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          _sectionLabel('启动台'),
+          _row(
+            title: '启动台尺寸',
+            description: '${size.width.round()} × ${size.height.round()}，也可以直接拖动启动台右下角调整。',
+            control: const SizedBox.shrink(),
+          ),
+          _sliderLine(
+            '宽度',
+            _value.launcherWidth,
+            640,
+            1400,
+            (next) => widget.settings.mutate((s) => s.launcherWidth = next),
+            () => widget.launcher.applyLauncherSize(
+              Size(_value.launcherWidth, _value.launcherHeight),
+            ),
+          ),
+          _sliderLine(
+            '高度',
+            _value.launcherHeight,
+            480,
+            1000,
+            (next) => widget.settings.mutate((s) => s.launcherHeight = next),
+            () => widget.launcher.applyLauncherSize(
+              Size(_value.launcherWidth, _value.launcherHeight),
+            ),
+          ),
+          const SizedBox(height: 6),
+          _row(
+            title: '背景图片',
+            description: _value.backgroundPath == null
+                ? '未设置，使用 Windows 11 默认的深色/浅色背景。'
+                : _value.backgroundPath!.split(Platform.pathSeparator).last,
+            control: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SfButton(
+                  label: '选择图片',
+                  icon: Icons.image_outlined,
+                  dense: true,
+                  onPressed: _pickBackground,
+                ),
+                if (_value.backgroundPath != null) ...[
+                  const SizedBox(width: 6),
+                  SfButton(
+                    label: '清除',
+                    dense: true,
+                    kind: SfButtonKind.ghost,
+                    onPressed: () =>
+                        widget.settings.mutate((s) => s.backgroundPath = null),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          _sliderLine(
+            '背景不透明度',
+            _value.backgroundOpacity,
+            0.1,
+            1,
+            (next) => widget.settings.mutate((s) => s.backgroundOpacity = next),
+            null,
+            percent: true,
+            enabled: _value.backgroundPath != null,
+          ),
+          _sliderLine(
+            '背景模糊度',
+            _value.backgroundBlur,
+            0,
+            30,
+            (next) => widget.settings.mutate((s) => s.backgroundBlur = next),
+            null,
+            suffix: _value.backgroundBlur.round().toString(),
+            enabled: _value.backgroundPath != null,
+          ),
+          const SizedBox(height: 10),
+          _sectionLabel('系统'),
+          _row(
+            title: '系统设置',
+            description: '打开 Windows 11 的「设置」应用（ms-settings:）。',
+            control: const SfButton(
+              label: '打开',
+              icon: Icons.settings_suggest_outlined,
+              dense: true,
+              onPressed: PowerService.openWindowsSettings,
+            ),
+          ),
+          _row(
+            title: '文件搜索',
+            description: '安装 Everything 后会自动使用其索引（es.exe），否则回退到本地枚举。',
+            control: const SizedBox.shrink(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionLabel(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6, top: 4),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: SfColors.textFaint,
+        ),
+      ),
+    );
+  }
+
+  Widget _row({
+    required String title,
+    required String description,
+    required Widget control,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(fontSize: 12.5, color: SfColors.text),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  description,
+                  style: TextStyle(fontSize: 10.5, color: SfColors.textFaint, height: 1.4),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          control,
+        ],
+      ),
+    );
+  }
+
+  Widget _sliderLine(
+    String label,
+    double value,
+    double min,
+    double max,
+    ValueChanged<double> onChanged,
+    VoidCallback? onChangeEnd, {
+    bool percent = false,
+    String? suffix,
+    bool enabled = true,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 2, right: 2, bottom: 2),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 88,
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 11.5, color: enabled ? SfColors.textDim : SfColors.textFaint),
+            ),
+          ),
+          Expanded(
+            child: Slider(
+              value: value.clamp(min, max),
+              min: min,
+              max: max,
+              onChanged: enabled ? onChanged : null,
+              onChangeEnd: enabled ? (_) => onChangeEnd?.call() : null,
+            ),
+          ),
+          SizedBox(
+            width: 48,
+            child: Text(
+              percent ? '${(value * 100).round()}%' : (suffix ?? value.round().toString()),
+              textAlign: TextAlign.right,
+              style: TextStyle(fontSize: 11, color: SfColors.textDim),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

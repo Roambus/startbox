@@ -243,6 +243,62 @@ try {
                 Write-Result ([ordered]@{ ok = $true; path = $null })
             }
         }
+        'import-file' {
+            $source = [string]$payload['source']
+            if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { Fail 'not-found' 'The source file does not exist.' }
+            $dir = Assert-InsideUserMenu ([string]$payload['dir'])
+            if (-not (Test-Path -LiteralPath $dir -PathType Container)) { Fail 'not-found' 'The destination folder does not exist.' }
+            $name = [IO.Path]::GetFileName($source)
+            $dest = Get-UniquePath -Dir $dir -BaseName ([IO.Path]::GetFileNameWithoutExtension($name)) -Extension ([IO.Path]::GetExtension($name))
+            Copy-Item -LiteralPath $source -Destination $dest -Force
+            Write-Result ([ordered]@{ ok = $true; path = $dest })
+        }
+        'import-folder' {
+            $source = [string]$payload['source']
+            if (-not (Test-Path -LiteralPath $source -PathType Container)) { Fail 'not-found' 'The source folder does not exist.' }
+            $dir = Assert-InsideUserMenu ([string]$payload['dir'])
+            $leaf = Split-Path -Leaf ($source.TrimEnd('\'))
+            $dest = Get-UniquePath -Dir $dir -BaseName $leaf -Extension ''
+            Copy-Item -LiteralPath $source -Destination $dest -Recurse -Force
+            Write-Result ([ordered]@{ ok = $true; path = $dest })
+        }
+        'reveal' {
+            $path = [string]$payload['path']
+            if (-not (Test-Path -LiteralPath $path)) { Fail 'not-found' 'The item no longer exists.' }
+            if (Test-Path -LiteralPath $path -PathType Container) {
+                Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $path + '"')
+            }
+            else {
+                Start-Process -FilePath 'explorer.exe' -ArgumentList ('/select,"' + $path + '"')
+            }
+            Write-Result ([ordered]@{ ok = $true })
+        }
+        'pick-any-file' {
+            $dialog = New-Object System.Windows.Forms.OpenFileDialog
+            $dialog.Title = '选择要添加到开始菜单的文件'
+            $dialog.Filter = '所有文件 (*.*)|*.*'
+            $dialog.CheckFileExists = $true
+            $result = $dialog.ShowDialog()
+            if ($result -eq [System.Windows.Forms.DialogResult]::OK) {
+                Write-Result ([ordered]@{ ok = $true; path = $dialog.FileName })
+            }
+            else {
+                Write-Result ([ordered]@{ ok = $true; path = $null })
+            }
+        }
+        'pick-image' {
+            $dialog = New-Object System.Windows.Forms.OpenFileDialog
+            $dialog.Title = '选择背景图片'
+            $dialog.Filter = '图片 (*.png;*.jpg;*.jpeg;*.bmp;*.webp)|*.png;*.jpg;*.jpeg;*.bmp;*.webp|所有文件 (*.*)|*.*'
+            $dialog.CheckFileExists = $true
+            $result = $dialog.ShowDialog()
+            if ($result -eq [System.Windows.Forms.DialogResult]::OK) {
+                Write-Result ([ordered]@{ ok = $true; path = $dialog.FileName })
+            }
+            else {
+                Write-Result ([ordered]@{ ok = $true; path = $null })
+            }
+        }
         default {
             Fail 'unsupported' ('Unknown action: ' + $action)
         }

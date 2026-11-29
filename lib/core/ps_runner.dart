@@ -59,6 +59,7 @@ class PsRunner {
     'sm-merge.ps1',
     'sm-ops.ps1',
     'apps-scan.ps1',
+    'file-search.ps1',
     'startup-list.ps1',
     'startup-ops.ps1',
   ];

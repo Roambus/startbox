@@ -105,22 +105,22 @@ class _NewFolderDialogState extends State<_NewFolderDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('名称', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
+          Text('名称', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
           const SizedBox(height: 6),
           TextField(
             controller: _name,
             autofocus: true,
-            style: const TextStyle(fontSize: 12.5, color: SfColors.text),
+            style: TextStyle(fontSize: 12.5, color: SfColors.text),
             decoration: sfFieldDecoration(hint: '例如：开发工具'),
             onSubmitted: (_) => _submit(),
           ),
           const SizedBox(height: 14),
-          const Text('位置', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
+          Text('位置', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
           const SizedBox(height: 6),
           _PathRow(path: _dir, onTap: _busy ? null : _chooseDir),
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!, style: const TextStyle(fontSize: 11, color: SfColors.danger)),
+            Text(_error!, style: TextStyle(fontSize: 11, color: SfColors.danger)),
           ],
         ],
       ),
@@ -257,23 +257,23 @@ class _NewShortcutDialogState extends State<_NewShortcutDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('名称', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
+          Text('名称', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
           const SizedBox(height: 6),
           TextField(
             controller: _name,
             autofocus: true,
-            style: const TextStyle(fontSize: 12.5, color: SfColors.text),
+            style: TextStyle(fontSize: 12.5, color: SfColors.text),
             decoration: sfFieldDecoration(hint: '例如：Visual Studio Code'),
           ),
           const SizedBox(height: 12),
-          const Text('目标程序', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
+          Text('目标程序', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
           const SizedBox(height: 6),
           Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: _target,
-                  style: const TextStyle(fontSize: 11.5, color: SfColors.text),
+                  style: TextStyle(fontSize: 11.5, color: SfColors.text),
                   decoration: sfFieldDecoration(hint: r'例如：C:\Program Files\App\app.exe'),
                 ),
               ),
@@ -287,20 +287,20 @@ class _NewShortcutDialogState extends State<_NewShortcutDialog> {
             ],
           ),
           const SizedBox(height: 12),
-          const Text('启动参数（可选）', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
+          Text('启动参数（可选）', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
           const SizedBox(height: 6),
           TextField(
             controller: _arguments,
-            style: const TextStyle(fontSize: 11.5, color: SfColors.text),
+            style: TextStyle(fontSize: 11.5, color: SfColors.text),
             decoration: sfFieldDecoration(hint: '例如：--new-window'),
           ),
           const SizedBox(height: 14),
-          const Text('位置', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
+          Text('位置', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
           const SizedBox(height: 6),
           _PathRow(path: _dir, onTap: _busy ? null : _chooseDir),
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!, style: const TextStyle(fontSize: 11, color: SfColors.danger)),
+            Text(_error!, style: TextStyle(fontSize: 11, color: SfColors.danger)),
           ],
         ],
       ),
@@ -388,18 +388,18 @@ class _RenameDialogState extends State<_RenameDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('新名称', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
+          Text('新名称', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
           const SizedBox(height: 6),
           TextField(
             controller: _name,
             autofocus: true,
-            style: const TextStyle(fontSize: 12.5, color: SfColors.text),
+            style: TextStyle(fontSize: 12.5, color: SfColors.text),
             decoration: sfFieldDecoration(),
             onSubmitted: (_) => _submit(),
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!, style: const TextStyle(fontSize: 11, color: SfColors.danger)),
+            Text(_error!, style: TextStyle(fontSize: 11, color: SfColors.danger)),
           ],
         ],
       ),
@@ -428,18 +428,18 @@ class _PathRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const Icon(Icons.folder_outlined, size: 13, color: SfColors.textFaint),
+              Icon(Icons.folder_outlined, size: 13, color: SfColors.textFaint),
               const SizedBox(width: 7),
               Expanded(
                 child: Text(
                   path,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10.5, color: SfColors.textDim),
+                  style: TextStyle(fontSize: 10.5, color: SfColors.textDim),
                 ),
               ),
               if (onTap != null)
-                const Text('更改', style: TextStyle(fontSize: 10.5, color: SfColors.accent)),
+                Text('更改', style: TextStyle(fontSize: 10.5, color: SfColors.accent)),
             ],
           ),
         ),

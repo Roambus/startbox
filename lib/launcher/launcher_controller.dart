@@ -3,9 +3,19 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../settings/app_settings.dart';
+
 /// 控制「启动台」窗口的显示：把主窗口临时缩小成启动台尺寸并置顶，
 /// 关闭时恢复原来的窗口位置、大小与置顶状态。
-class LauncherController extends ChangeNotifier {
+class LauncherController extends ChangeNotifier with WindowListener {
+  LauncherController({required this.settings}) {
+    if (Platform.isWindows) {
+      windowManager.addListener(this);
+    }
+  }
+
+  final SettingsController settings;
+
   bool visible = false;
   bool _busy = false;
 
@@ -14,9 +24,14 @@ class LauncherController extends ChangeNotifier {
   bool _wasVisible = true;
   bool _wasMinimized = false;
   bool _wasMaximized = false;
+  bool _restoring = false;
 
-  static const launcherSize = Size(900, 640);
   static const managerMinSize = Size(1120, 720);
+
+  Size get launcherSize => Size(
+        settings.value.launcherWidth,
+        settings.value.launcherHeight,
+      );
 
   Future<void> toggle() => visible ? hide() : show();
 
@@ -34,14 +49,11 @@ class LauncherController extends ChangeNotifier {
           if (_wasMaximized) {
             await windowManager.unmaximize();
           }
-          await windowManager.setMinimumSize(const Size(560, 420));
+          final size = launcherSize;
+          await windowManager.setMinimumSize(const Size(640, 480));
           final center = _savedBounds?.center ?? const Offset(700, 440);
           await windowManager.setBounds(
-            Rect.fromCenter(
-              center: center,
-              width: launcherSize.width,
-              height: launcherSize.height,
-            ),
+            Rect.fromCenter(center: center, width: size.width, height: size.height),
           );
           await windowManager.setSkipTaskbar(true);
           await windowManager.setAlwaysOnTop(true);
@@ -63,6 +75,7 @@ class LauncherController extends ChangeNotifier {
     visible = false;
     notifyListeners();
     if (!Platform.isWindows) return;
+    _restoring = true;
     try {
       await windowManager.setAlwaysOnTop(_savedOnTop);
       await windowManager.setSkipTaskbar(false);
@@ -82,6 +95,54 @@ class LauncherController extends ChangeNotifier {
       }
     } catch (_) {
       // 忽略恢复窗口时的失败。
+    } finally {
+      _restoring = false;
     }
+  }
+
+  /// 设置面板里调整启动台尺寸时立即生效。
+  Future<void> applyLauncherSize(Size size) async {
+    if (!Platform.isWindows) return;
+    try {
+      final bounds = await windowManager.getBounds();
+      await windowManager.setBounds(
+        Rect.fromCenter(center: bounds.center, width: size.width, height: size.height),
+      );
+    } catch (_) {
+      // 忽略调整失败。
+    }
+  }
+
+  @override
+  void onWindowResize() {
+    if (!visible || _restoring) return;
+    _persistSize();
+  }
+
+  Future<void> _persistSize() async {
+    try {
+      final bounds = await windowManager.getBounds();
+      final width = bounds.width.clamp(640.0, 1600.0);
+      final height = bounds.height.clamp(480.0, 1100.0);
+      final current = settings.value;
+      if ((current.launcherWidth - width).abs() < 1 &&
+          (current.launcherHeight - height).abs() < 1) {
+        return;
+      }
+      await settings.mutate((s) {
+        s.launcherWidth = width;
+        s.launcherHeight = height;
+      });
+    } catch (_) {
+      // 忽略尺寸写入失败。
+    }
+  }
+
+  @override
+  void dispose() {
+    if (Platform.isWindows) {
+      windowManager.removeListener(this);
+    }
+    super.dispose();
   }
 }

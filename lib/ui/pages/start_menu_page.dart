@@ -152,7 +152,7 @@ class _StartMenuPageState extends State<StartMenuPage> {
                 _reportRow('备份位置', report.backupPath!),
               ],
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 '现在开始菜单完全由当前用户目录管理，之后的增删改都会直接生效。',
                 style: TextStyle(fontSize: 11.5, color: SfColors.textDim, height: 1.6),
               ),
@@ -170,12 +170,12 @@ class _StartMenuPageState extends State<StartMenuPage> {
       children: [
         SizedBox(
           width: 74,
-          child: Text(label, style: const TextStyle(fontSize: 11.5, color: SfColors.textFaint)),
+          child: Text(label, style: TextStyle(fontSize: 11.5, color: SfColors.textFaint)),
         ),
         Expanded(
           child: Text(
             value,
-            style: const TextStyle(fontSize: 11.5, color: SfColors.text, height: 1.5),
+            style: TextStyle(fontSize: 11.5, color: SfColors.text, height: 1.5),
           ),
         ),
       ],
@@ -199,6 +199,16 @@ class _StartMenuPageState extends State<StartMenuPage> {
       initialDir: _rootPath,
     );
     if (created && mounted) await _load(silent: true);
+  }
+
+  Future<void> _addFile() async {
+    if (_tree == null) return;
+    final source = await widget.service.pickAnyFile();
+    if (source == null || !mounted) return;
+    await _run('正在添加文件…', () async {
+      await widget.service.importFile(source, _rootPath);
+      await _load(silent: true);
+    });
   }
 
   Future<void> _newShortcut() async {
@@ -309,6 +319,12 @@ class _StartMenuPageState extends State<StartMenuPage> {
                     onPressed: _busy ? null : () => _load(),
                   ),
                   SfButton(
+                    label: '添加文件',
+                    icon: Icons.note_add_outlined,
+                    dense: true,
+                    onPressed: _busy ? null : _addFile,
+                  ),
+                  SfButton(
                     label: '新建文件夹',
                     icon: Icons.create_new_folder_outlined,
                     dense: true,
@@ -343,14 +359,9 @@ class _StartMenuPageState extends State<StartMenuPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            SfColors.accent.withOpacity(0.14),
-            SfColors.accent2.withOpacity(0.08),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: SfColors.accent.withOpacity(0.3)),
+        color: SfColors.surface,
+        borderRadius: BorderRadius.circular(SfRadius.lg),
+        border: Border.all(color: SfColors.borderSoft),
       ),
       child: Row(
         children: [
@@ -358,24 +369,24 @@ class _StartMenuPageState extends State<StartMenuPage> {
             width: 32,
             height: 32,
             decoration: BoxDecoration(
-              color: SfColors.accent.withOpacity(0.16),
-              borderRadius: BorderRadius.circular(9),
+              color: SfColors.accent.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(SfRadius.sm),
             ),
-            child: const Icon(Icons.merge_rounded, size: 16, color: SfColors.accent),
+            child: Icon(Icons.merge_rounded, size: 16, color: SfColors.accent),
           ),
           const SizedBox(width: 11),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   '检测到全局开始菜单',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: SfColors.text),
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: SfColors.text),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
                   '合并全局菜单到当前用户并删除全局文件夹，获得对所有用户生效的绝对管理。',
-                  style: TextStyle(fontSize: 10.5, color: SfColors.textDim),
+                  style: TextStyle(fontSize: 11, color: SfColors.textDim),
                 ),
               ],
             ),
@@ -434,7 +445,7 @@ class _StartMenuPageState extends State<StartMenuPage> {
       key: _listKey,
       decoration: BoxDecoration(
         color: SfColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(SfRadius.lg),
         border: Border.all(color: SfColors.borderSoft),
       ),
       child: Column(
@@ -480,9 +491,9 @@ class _StartMenuPageState extends State<StartMenuPage> {
           ),
           child: Row(
             children: [
-              const Icon(Icons.folder_special_outlined, size: 14, color: SfColors.accent2),
+              Icon(Icons.folder_special_outlined, size: 14, color: SfColors.accent),
               const SizedBox(width: 7),
-              const Text(
+              Text(
                 '用户开始菜单',
                 style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: SfColors.text),
               ),
@@ -492,11 +503,11 @@ class _StartMenuPageState extends State<StartMenuPage> {
                   _rootPath,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 9.5, color: SfColors.textFaint),
+                  style: TextStyle(fontSize: 9.5, color: SfColors.textFaint),
                 ),
               ),
               if (dropActive)
-                const Text(
+                Text(
                   '松开即可移动到根目录',
                   style: TextStyle(fontSize: 9.5, color: SfColors.accent),
                 ),
@@ -517,8 +528,10 @@ class _StartMenuPageState extends State<StartMenuPage> {
           margin: EdgeInsets.only(left: 10.0 + row.depth * 18, right: 10, top: 2, bottom: 2),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           decoration: BoxDecoration(
-            color: hovered ? SfColors.surfaceHover : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
+            color: hovered
+                ? (SfColors.isDark ? Colors.white.withOpacity(0.04) : Colors.black.withOpacity(0.03))
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(SfRadius.sm),
           ),
           child: Row(
             children: [
@@ -531,7 +544,7 @@ class _StartMenuPageState extends State<StartMenuPage> {
                     child: AnimatedRotation(
                       turns: expanded ? 0.25 : 0,
                       duration: const Duration(milliseconds: 140),
-                      child: const Icon(Icons.chevron_right_rounded, size: 15, color: SfColors.textFaint),
+                      child: Icon(Icons.chevron_right_rounded, size: 15, color: SfColors.textFaint),
                     ),
                   ),
                 ),
@@ -543,7 +556,7 @@ class _StartMenuPageState extends State<StartMenuPage> {
                     color: SfColors.warning.withOpacity(0.12),
                     borderRadius: BorderRadius.circular(7),
                   ),
-                  child: const Icon(Icons.folder_rounded, size: 15, color: SfColors.warning),
+                  child: Icon(Icons.folder_rounded, size: 15, color: SfColors.warning),
                 )
               else
                 AppAvatar(name: node.name, iconPath: node.iconPath, size: 27),
@@ -556,23 +569,22 @@ class _StartMenuPageState extends State<StartMenuPage> {
                       node.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
+                      style: TextStyle(
+                        fontSize: 13,
                         color: SfColors.text,
                       ),
                     ),
                     if (node.isFolder)
                       Text(
                         '${node.children.length} 个项目',
-                        style: const TextStyle(fontSize: 9.5, color: SfColors.textFaint),
+                        style: TextStyle(fontSize: 10, color: SfColors.textFaint),
                       )
                     else
                       Text(
                         node.target ?? node.typeLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 9.5, color: SfColors.textFaint),
+                        style: TextStyle(fontSize: 10, color: SfColors.textFaint),
                       ),
                   ],
                 ),
@@ -624,8 +636,8 @@ class _StartMenuPageState extends State<StartMenuPage> {
                       _delete(node);
                   }
                 },
-                child: const Padding(
-                  padding: EdgeInsets.all(6),
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
                   child: Icon(Icons.more_horiz_rounded, size: 15, color: SfColors.textDim),
                 ),
               ),
@@ -661,7 +673,7 @@ class _StartMenuPageState extends State<StartMenuPage> {
             duration: const Duration(milliseconds: 120),
             decoration: BoxDecoration(
               color: active ? SfColors.accent.withOpacity(0.12) : Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(SfRadius.sm),
               border: Border.all(
                 color: active ? SfColors.accent.withOpacity(0.45) : Colors.transparent,
               ),
@@ -692,12 +704,13 @@ class _StartMenuPageState extends State<StartMenuPage> {
     );
   }
 
-  Widget _menuRow(IconData icon, String label, {Color color = SfColors.textDim}) {
+  Widget _menuRow(IconData icon, String label, {Color? color}) {
+    final tint = color ?? SfColors.textDim;
     return Row(
       children: [
-        Icon(icon, size: 14, color: color),
+        Icon(icon, size: 14, color: tint),
         const SizedBox(width: 8),
-        Text(label, style: TextStyle(fontSize: 11.5, color: color)),
+        Text(label, style: TextStyle(fontSize: 11.5, color: tint)),
       ],
     );
   }
@@ -705,17 +718,17 @@ class _StartMenuPageState extends State<StartMenuPage> {
   Widget _buildFooter(StartMenuTree? tree, List<StartMenuRow> rows) {
     return Row(
       children: [
-        const Icon(Icons.info_outline_rounded, size: 13, color: SfColors.textFaint),
+        Icon(Icons.info_outline_rounded, size: 13, color: SfColors.textFaint),
         const SizedBox(width: 6),
         Text(
           tree == null
               ? '尚未加载'
               : '文件夹 ${tree.folderCount} · 快捷方式 ${tree.itemCount} · 当前显示 ${rows.length} 行',
-          style: const TextStyle(fontSize: 10, color: SfColors.textFaint),
+          style: TextStyle(fontSize: 10, color: SfColors.textFaint),
         ),
         const Spacer(),
         if (_query.trim().isEmpty)
-          const Text(
+          Text(
             '拖拽项目可移动 · 点击文件夹展开',
             style: TextStyle(fontSize: 10, color: SfColors.textFaint),
           ),
@@ -736,7 +749,7 @@ class _StartMenuPageState extends State<StartMenuPage> {
                 const SizedBox(width: 12),
                 Text(
                   _busyLabel,
-                  style: const TextStyle(fontSize: 12, color: SfColors.text),
+                  style: TextStyle(fontSize: 12, color: SfColors.text),
                 ),
               ],
             ),
@@ -770,13 +783,13 @@ class _DragFeedback extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (node.isFolder)
-              const Icon(Icons.folder_rounded, size: 16, color: SfColors.warning)
+              Icon(Icons.folder_rounded, size: 16, color: SfColors.warning)
             else
               AppAvatar(name: node.name, iconPath: node.iconPath, size: 20),
             const SizedBox(width: 8),
             Text(
               node.name,
-              style: const TextStyle(fontSize: 11.5, color: SfColors.text),
+              style: TextStyle(fontSize: 11.5, color: SfColors.text),
             ),
           ],
         ),

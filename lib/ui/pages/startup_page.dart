@@ -240,7 +240,7 @@ class _StartupPageState extends State<StartupPage> {
           child: _statCard(Icons.pause_circle_outline_rounded, '已禁用', '${_entries.length - _enabledCount}', SfColors.warning),
         ),
         const SizedBox(width: 10),
-        Expanded(child: _statCard(Icons.shield_outlined, '管理员权限', '$_adminCount', SfColors.accent2)),
+        Expanded(child: _statCard(Icons.shield_outlined, '管理员权限', '$_adminCount', SfColors.textDim)),
       ],
     );
   }
@@ -249,8 +249,8 @@ class _StartupPageState extends State<StartupPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
       decoration: BoxDecoration(
-        color: SfColors.surfaceHigh,
-        borderRadius: BorderRadius.circular(11),
+        color: SfColors.surface,
+        borderRadius: BorderRadius.circular(SfRadius.lg),
         border: Border.all(color: SfColors.borderSoft),
       ),
       child: Row(
@@ -259,10 +259,10 @@ class _StartupPageState extends State<StartupPage> {
             width: 30,
             height: 30,
             decoration: BoxDecoration(
-              color: color.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(8),
+              color: color.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(SfRadius.sm),
             ),
-            child: Icon(icon, size: 15, color: color),
+            child: Icon(icon, size: 17, color: color),
           ),
           const SizedBox(width: 10),
           Column(
@@ -270,10 +270,10 @@ class _StartupPageState extends State<StartupPage> {
             children: [
               Text(
                 value,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: SfColors.text),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: SfColors.text),
               ),
               const SizedBox(height: 1),
-              Text(label, style: const TextStyle(fontSize: 9.5, color: SfColors.textFaint)),
+              Text(label, style: TextStyle(fontSize: 10, color: SfColors.textFaint)),
             ],
           ),
         ],
@@ -297,7 +297,7 @@ class _StartupPageState extends State<StartupPage> {
         if (_query.isNotEmpty)
           Text(
             '筛选结果 ${_filtered.length} 项',
-            style: const TextStyle(fontSize: 10, color: SfColors.textFaint),
+            style: TextStyle(fontSize: 10, color: SfColors.textFaint),
           ),
       ],
     );
@@ -313,13 +313,13 @@ class _StartupPageState extends State<StartupPage> {
       child: GestureDetector(
         onTap: () => setState(() => _group = group),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          duration: const Duration(milliseconds: 120),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: active ? SfColors.accent.withOpacity(0.14) : Colors.transparent,
-            borderRadius: BorderRadius.circular(7),
+            color: active ? SfColors.accent.withOpacity(0.12) : Colors.transparent,
+            borderRadius: BorderRadius.circular(SfRadius.sm),
             border: Border.all(
-              color: active ? SfColors.accent.withOpacity(0.4) : SfColors.borderSoft,
+              color: active ? SfColors.accent.withOpacity(0.35) : SfColors.borderSoft,
             ),
           ),
           child: Row(
@@ -349,12 +349,12 @@ class _StartupPageState extends State<StartupPage> {
 
   Widget _buildBody(List<StartupEntry> filtered) {
     if (_loading && _entries.isEmpty) {
-      return const Center(
+      return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.2)),
-            SizedBox(height: 12),
+            const SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.2)),
+            const SizedBox(height: 12),
             Text('正在读取启动项…', style: TextStyle(fontSize: 11.5, color: SfColors.textDim)),
           ],
         ),
@@ -427,12 +427,12 @@ class _StartupPageState extends State<StartupPage> {
           const SizedBox(width: 7),
           Text(
             group.label,
-            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: SfColors.text),
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: SfColors.text),
           ),
           const SizedBox(width: 7),
           Text(
             '${entries.length} 项 · 启用 $enabled',
-            style: const TextStyle(fontSize: 9.5, color: SfColors.textFaint),
+            style: TextStyle(fontSize: 9.5, color: SfColors.textFaint),
           ),
         ],
       ),
@@ -461,7 +461,7 @@ class _StartupPageState extends State<StartupPage> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
             color: hovered ? SfColors.surfaceHover : SfColors.surface,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(SfRadius.lg),
             border: Border.all(color: SfColors.borderSoft),
           ),
           child: Row(
@@ -490,14 +490,14 @@ class _StartupPageState extends State<StartupPage> {
                           ),
                         ),
                         const SizedBox(width: 7),
-                        SfBadge(text: entry.source.shortLabel, color: _groupColor(entry.source.group), dense: true),
+                        SfBadge(text: entry.source.shortLabel, color: SfColors.textDim, dense: true),
                         if (entry.admin) ...[
                           const SizedBox(width: 4),
-                          const SfBadge(text: '管理员', color: SfColors.accent2, icon: Icons.shield_rounded, dense: true),
+                          SfBadge(text: '管理员', color: SfColors.warning, icon: Icons.shield_rounded, dense: true),
                         ],
                         if (entry.requiresAdmin) ...[
                           const SizedBox(width: 4),
-                          const SfBadge(text: '需提权', color: SfColors.warning, dense: true),
+                          SfBadge(text: '需提权', color: SfColors.warning, dense: true),
                         ],
                       ],
                     ),
@@ -509,14 +509,14 @@ class _StartupPageState extends State<StartupPage> {
                             entry.command,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 9.5, color: SfColors.textFaint),
+                            style: TextStyle(fontSize: 9.5, color: SfColors.textFaint),
                           ),
                         ),
                         if (entry.detail != null) ...[
                           const SizedBox(width: 8),
                           Text(
                             entry.detail!,
-                            style: const TextStyle(fontSize: 9, color: SfColors.textFaint),
+                            style: TextStyle(fontSize: 9, color: SfColors.textFaint),
                           ),
                         ],
                       ],
@@ -532,9 +532,12 @@ class _StartupPageState extends State<StartupPage> {
                   child: CircularProgressIndicator(strokeWidth: 1.8),
                 )
               else
-                Switch(
-                  value: entry.enabled,
-                  onChanged: (value) => _toggle(entry, value),
+                Transform.scale(
+                  scale: 0.85,
+                  child: Switch(
+                    value: entry.enabled,
+                    onChanged: (value) => _toggle(entry, value),
+                  ),
                 ),
               PopupMenuButton<String>(
                 tooltip: '更多操作',
@@ -580,8 +583,8 @@ class _StartupPageState extends State<StartupPage> {
                       _delete(entry);
                   }
                 },
-                child: const Padding(
-                  padding: EdgeInsets.all(6),
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
                   child: Icon(Icons.more_horiz_rounded, size: 15, color: SfColors.textDim),
                 ),
               ),
@@ -592,12 +595,13 @@ class _StartupPageState extends State<StartupPage> {
     );
   }
 
-  Widget _menuRow(IconData icon, String label, {Color color = SfColors.textDim}) {
+  Widget _menuRow(IconData icon, String label, {Color? color}) {
+    final tint = color ?? SfColors.textDim;
     return Row(
       children: [
-        Icon(icon, size: 14, color: color),
+        Icon(icon, size: 14, color: tint),
         const SizedBox(width: 8),
-        Text(label, style: TextStyle(fontSize: 11.5, color: color)),
+        Text(label, style: TextStyle(fontSize: 11.5, color: tint)),
       ],
     );
   }
@@ -605,14 +609,14 @@ class _StartupPageState extends State<StartupPage> {
   Widget _buildFooter(List<StartupEntry> filtered) {
     return Row(
       children: [
-        const Icon(Icons.info_outline_rounded, size: 13, color: SfColors.textFaint),
+        Icon(Icons.info_outline_rounded, size: 13, color: SfColors.textFaint),
         const SizedBox(width: 6),
         Text(
           '共 ${_entries.length} 项 · 已启用 $_enabledCount · 已禁用 ${_entries.length - _enabledCount} · 当前显示 ${filtered.length} 项',
-          style: const TextStyle(fontSize: 10, color: SfColors.textFaint),
+          style: TextStyle(fontSize: 10, color: SfColors.textFaint),
         ),
         const Spacer(),
-        const Text(
+        Text(
           '切换开关即时写入系统配置',
           style: TextStyle(fontSize: 10, color: SfColors.textFaint),
         ),

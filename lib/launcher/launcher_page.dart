@@ -1,12 +1,24 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:window_manager/window_manager.dart';
 
 import '../core/ps_runner.dart';
+import '../core/search_match.dart';
 import '../models/app_candidate.dart';
 import '../models/start_menu_node.dart';
 import '../services/apps_service.dart';
+import '../services/file_search_service.dart';
+import '../services/power_service.dart';
 import '../services/start_menu_service.dart';
+import '../services/web_search_service.dart';
+import '../settings/app_settings.dart';
 import '../state/app_state.dart';
+import '../ui/dialogs/settings_dialog.dart';
+import '../ui/dialogs/start_menu_dialogs.dart';
 import '../ui/theme.dart';
 import '../ui/widgets/common.dart';
 import 'launcher_controller.dart';
@@ -14,18 +26,20 @@ import 'launcher_controller.dart';
 class _LauncherEntry {
   const _LauncherEntry({
     required this.name,
-    required this.subtitle,
     required this.tag,
-    required this.tagColor,
     required this.launch,
     this.iconPath,
+    this.node,
+    this.app,
+    this.isFolder = false,
   });
 
   final String name;
-  final String? subtitle;
   final String tag;
-  final Color tagColor;
   final String? iconPath;
+  final StartMenuNode? node;
+  final AppCandidate? app;
+  final bool isFolder;
   final Future<void> Function() launch;
 }
 
@@ -34,10 +48,12 @@ class LauncherPage extends StatefulWidget {
     super.key,
     required this.state,
     required this.launcher,
+    required this.settings,
   });
 
   final AppState state;
   final LauncherController launcher;
+  final SettingsController settings;
 
   @override
   State<LauncherPage> createState() => _LauncherPageState();
@@ -46,6 +62,8 @@ class LauncherPage extends StatefulWidget {
 class _LauncherPageState extends State<LauncherPage> {
   late final StartMenuService _startMenu = StartMenuService(widget.state);
   final AppsService _appsService = AppsService();
+  final FileSearchService _fileSearch = FileSearchService();
+  final WebSearchService _webSearch = WebSearchService();
   final TextEditingController _search = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
 
@@ -63,6 +81,28 @@ class _LauncherPageState extends State<LauncherPage> {
   bool _launching = false;
   int _seenVersion = -1;
 
+  List<FileHit> _files = const [];
+  bool _filesLoading = false;
+  String? _filesError;
+  String _filesEngine = '';
+
+  List<WebHit> _web = const [];
+  bool _webLoading = false;
+  String? _webError;
+
+  Timer? _searchDebounce;
+  int _searchToken = 0;
+
+  Offset? _resizePointer;
+  Size? _resizeOrigin;
+
+  bool get _searching => _query.trim().isNotEmpty;
+
+  String get _currentDir {
+    if (_folderPath != null) return _folderPath!;
+    return _tree?.root.path ?? widget.state.info?.userPrograms ?? '';
+  }
+
   @override
   void initState() {
     super.initState();
@@ -78,6 +118,7 @@ class _LauncherPageState extends State<LauncherPage> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     widget.state.removeListener(_onAppState);
     HardwareKeyboard.instance.removeHandler(_onKey);
     _search.dispose();
@@ -156,69 +197,59 @@ class _LauncherPageState extends State<LauncherPage> {
   }
 
   List<_LauncherEntry> get _entries {
-    final query = _query.trim().toLowerCase();
-
-    if (query.isNotEmpty) {
-      final apps = _apps ?? const <AppCandidate>[];
-      final matches = apps
-          .where((app) =>
-              app.name.toLowerCase().contains(query) ||
-              (app.publisher ?? '').toLowerCase().contains(query))
-          .take(60)
-          .toList();
-      return [for (final app in matches) _appEntry(app)];
-    }
-
     final tree = _tree;
     if (tree == null) return const [];
-
-    final result = <_LauncherEntry>[];
-    void walk(StartMenuNode node, String folder) {
-      for (final child in node.children) {
-        if (child.isFolder) {
-          walk(child, child.name);
-        } else {
-          result.add(_nodeEntry(child, folder));
-        }
-      }
-    }
-
-    if (_folderPath == null) {
-      for (final child in tree.root.children) {
-        if (child.isFolder) {
-          walk(child, child.name);
-        } else {
-          result.add(_nodeEntry(child, '开始菜单'));
-        }
-      }
-    } else {
-      final folder = _findFolder(tree.root, _folderPath!);
-      if (folder != null) walk(folder, folder.name);
-    }
-    return result;
+    final node = _folderPath == null ? tree.root : _findFolder(tree.root, _folderPath!);
+    if (node == null) return const [];
+    final folders = <_LauncherEntry>[
+      for (final child in node.children.where((item) => item.isFolder)) _nodeEntry(child),
+    ];
+    final files = <_LauncherEntry>[
+      for (final child in node.children.where((item) => !item.isFolder)) _nodeEntry(child),
+    ];
+    return [...folders, ...files];
   }
 
-  _LauncherEntry _nodeEntry(StartMenuNode node, String folder) {
+  List<AppCandidate> get _appResults {
+    final query = _query.trim();
+    if (query.isEmpty) return const [];
+    final apps = _apps ?? const <AppCandidate>[];
+    return apps
+        .where((app) => matchesSearch(app.name, query, extra: app.publisher))
+        .take(12)
+        .toList();
+  }
+
+  _LauncherEntry _nodeEntry(StartMenuNode node) {
+    if (node.isFolder) {
+      return _LauncherEntry(
+        name: node.name,
+        tag: '文件夹',
+        node: node,
+        isFolder: true,
+        launch: () async {
+          setState(() {
+            _folderPath = node.path;
+            _selected = 0;
+          });
+        },
+      );
+    }
     return _LauncherEntry(
       name: node.name,
-      subtitle: node.target ?? node.typeLabel,
-      tag: folder,
-      tagColor: SfColors.warning,
+      tag: node.typeLabel,
       iconPath: node.iconPath,
+      node: node,
       launch: () => _startMenu.launch(node.path),
     );
   }
 
   _LauncherEntry _appEntry(AppCandidate app) {
-    final color = app.kind == AppKind.store
-        ? SfColors.accent2
-        : (app.kind == AppKind.system ? SfColors.warning : SfColors.info);
     return _LauncherEntry(
       name: app.name,
-      subtitle: app.subtitle,
       tag: app.kind.label,
-      tagColor: color,
       iconPath: app.iconPath,
+      app: app,
       launch: () => _startMenu.launchApp(app),
     );
   }
@@ -228,6 +259,9 @@ class _LauncherPageState extends State<LauncherPage> {
     _launching = true;
     try {
       await entry.launch();
+      if (entry.node != null && entry.isFolder) {
+        return;
+      }
       await widget.launcher.hide();
     } catch (error) {
       if (!mounted) return;
@@ -245,96 +279,461 @@ class _LauncherPageState extends State<LauncherPage> {
     });
   }
 
+  int get _selectableCount => _searching ? _appResults.length + _files.length : _entries.length;
+
   bool _onKey(KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return false;
     final key = event.logicalKey;
-    final entries = _entries;
 
     if (key == LogicalKeyboardKey.escape) {
-      widget.launcher.hide();
+      if (_searching) {
+        _search.clear();
+        _onQueryChanged('');
+      } else {
+        widget.launcher.hide();
+      }
       return true;
     }
     if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
-      if (entries.isEmpty) return false;
-      final index = _selected.clamp(0, entries.length - 1);
-      _launch(entries[index]);
+      if (_selected >= _selectableCount) return false;
+      if (_searching) {
+        final apps = _appResults;
+        if (_selected < apps.length) {
+          _launch(_appEntry(apps[_selected]));
+        } else {
+          final hit = _files[_selected - apps.length];
+          _openFileHit(hit);
+        }
+      } else {
+        final entries = _entries;
+        if (entries.isEmpty) return false;
+        _launch(entries[_selected.clamp(0, entries.length - 1)]);
+      }
       return true;
     }
     if (key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.arrowDown) {
-      _moveSelection(1, entries.length);
+      _moveSelection(1, _selectableCount);
       return true;
     }
     if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowUp) {
-      _moveSelection(-1, entries.length);
+      _moveSelection(-1, _selectableCount);
       return true;
     }
     return false;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final entries = _entries;
-    return Scaffold(
-      backgroundColor: SfColors.bgDeep,
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF0C1119), SfColors.bgDeep],
-          ),
+  void _onQueryChanged(String value) {
+    setState(() {
+      _query = value;
+      _selected = 0;
+    });
+    _searchDebounce?.cancel();
+    final query = value.trim();
+    if (query.isEmpty) {
+      _searchToken++;
+      setState(() {
+        _files = const [];
+        _web = const [];
+        _filesLoading = false;
+        _webLoading = false;
+        _filesError = null;
+        _webError = null;
+        _filesEngine = '';
+      });
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () => _runSearch(query));
+  }
+
+  Future<void> _runSearch(String query) async {
+    final token = ++_searchToken;
+    setState(() {
+      _filesLoading = true;
+      _webLoading = true;
+      _filesError = null;
+      _webError = null;
+      _files = const [];
+      _web = const [];
+    });
+    unawaited(_searchFiles(query, token));
+    unawaited(_searchWeb(query, token));
+  }
+
+  Future<void> _searchFiles(String query, int token) async {
+    try {
+      final hits = await _fileSearch.search(query);
+      if (!mounted || token != _searchToken) return;
+      setState(() {
+        _files = hits;
+        _filesLoading = false;
+        _filesError = null;
+        _filesEngine = hits.isEmpty ? '' : hits.first.engine;
+      });
+    } catch (error) {
+      if (!mounted || token != _searchToken) return;
+      setState(() {
+        _filesLoading = false;
+        _filesError = error is AppException ? error.message : error.toString();
+      });
+    }
+  }
+
+  Future<void> _searchWeb(String query, int token) async {
+    try {
+      final hits = await _webSearch.search(query);
+      if (!mounted || token != _searchToken) return;
+      setState(() {
+        _web = hits;
+        _webLoading = false;
+        _webError = null;
+      });
+    } catch (error) {
+      if (!mounted || token != _searchToken) return;
+      setState(() {
+        _webLoading = false;
+        _webError = error.toString();
+      });
+    }
+  }
+
+  Future<void> _openFileHit(FileHit hit) async {
+    try {
+      await _startMenu.launch(hit.path);
+    } catch (error) {
+      if (!mounted) return;
+      showAppToast(context, error is AppException ? error.message : error.toString(), error: true);
+    }
+  }
+
+  Future<void> _openEntryMenu(_LauncherEntry entry, Offset position) async {
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final items = <PopupMenuEntry<String>>[
+      _menuItem('open', Icons.open_in_new_rounded, entry.isFolder ? '打开文件夹' : '打开'),
+      if (entry.node != null && !entry.isFolder)
+        _menuItem('reveal', Icons.folder_open_rounded, '打开文件所在位置'),
+      if (entry.node != null && entry.isFolder)
+        _menuItem('explore', Icons.folder_copy_outlined, '在资源管理器中打开'),
+      if (entry.app != null) _menuItem('pin', Icons.push_pin_outlined, '添加到开始菜单'),
+      if (entry.node != null) ...[
+        const PopupMenuDivider(),
+        _menuItem('delete', Icons.delete_outline_rounded, '从开始菜单删除', danger: true),
+      ],
+      const PopupMenuDivider(),
+      _menuItem('add-file', Icons.note_add_outlined, '添加文件…'),
+      _menuItem('add-folder', Icons.create_new_folder_outlined, '添加文件夹…'),
+      _menuItem('new-folder', Icons.add_box_outlined, '新建文件夹…'),
+      const PopupMenuDivider(),
+      _menuItem('manager', Icons.tune_rounded, '打开管理器'),
+    ];
+    final value = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromPoints(position, position),
+        Offset.zero & overlay.size,
+      ),
+      color: SfColors.surfaceHigh,
+      items: items,
+    );
+    if (value == null || !mounted) return;
+    switch (value) {
+      case 'open':
+        await _launch(entry);
+      case 'reveal':
+        final path = entry.node?.path;
+        if (path != null) await PowerService.revealInExplorer(path);
+      case 'explore':
+        final path = entry.node?.path;
+        if (path != null) await PowerService.openFolder(path);
+      case 'pin':
+        final app = entry.app;
+        if (app != null) {
+          await _runOp(() => _startMenu.addApps(_currentDir, [app]), '已添加到开始菜单');
+        }
+      case 'delete':
+        final node = entry.node;
+        if (node != null) await _deleteNode(node);
+      case 'add-file':
+        await _addFile();
+      case 'add-folder':
+        await _addFolder();
+      case 'new-folder':
+        await _newFolder();
+      case 'manager':
+        await widget.launcher.hide();
+    }
+  }
+
+  Future<void> _openFileMenu(FileHit hit, Offset position) async {
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final value = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromPoints(position, position),
+        Offset.zero & overlay.size,
+      ),
+      color: SfColors.surfaceHigh,
+      items: [
+        _menuItem('open', Icons.open_in_new_rounded, '打开'),
+        _menuItem('reveal', Icons.folder_open_rounded, '打开文件所在位置'),
+        const PopupMenuDivider(),
+        _menuItem(
+          'pin',
+          Icons.push_pin_outlined,
+          hit.isFolder ? '把文件夹添加到开始菜单' : '把文件添加到开始菜单',
         ),
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildHeader(),
-            const SizedBox(height: 12),
-            _buildSearchBar(),
-            if (_query.trim().isEmpty) ...[
-              const SizedBox(height: 10),
-              _buildFolderChips(),
-            ],
-            const SizedBox(height: 10),
-            Expanded(child: _buildContent(entries)),
-            const SizedBox(height: 8),
-            _buildFooter(entries),
-          ],
-        ),
+      ],
+    );
+    if (value == null || !mounted) return;
+    if (value == 'open') {
+      await _openFileHit(hit);
+    } else if (value == 'reveal') {
+      await PowerService.revealInExplorer(hit.path);
+    } else if (value == 'pin') {
+      await _runOp(
+        () => hit.isFolder
+            ? _startMenu.importFolder(hit.path, _currentDir)
+            : _startMenu.importFile(hit.path, _currentDir),
+        '已添加到开始菜单',
+      );
+    }
+  }
+
+  PopupMenuItem<String> _menuItem(
+    String value,
+    IconData icon,
+    String label, {
+    bool danger = false,
+  }) {
+    final color = danger ? SfColors.danger : SfColors.text;
+    return PopupMenuItem<String>(
+      value: value,
+      height: 34,
+      child: Row(
+        children: [
+          Icon(icon, size: 14, color: danger ? color : SfColors.textDim),
+          const SizedBox(width: 8),
+          Text(label, style: TextStyle(fontSize: 12, color: color)),
+        ],
       ),
     );
   }
 
-  Widget _buildHeader() {
+  Future<void> _runOp(Future<void> Function() action, String toast) async {
+    try {
+      await action();
+      if (!mounted) return;
+      await _loadTree(silent: true);
+      if (mounted) showAppToast(context, toast);
+    } catch (error) {
+      if (!mounted) return;
+      showAppToast(context, error is AppException ? error.message : error.toString(), error: true);
+    }
+  }
+
+  Future<void> _deleteNode(StartMenuNode node) async {
+    final confirmed = await showSfConfirm(
+      context,
+      title: '从开始菜单删除',
+      message: node.isFolder
+          ? '将删除文件夹「${node.name}」及其中的全部内容，此操作不可撤销。'
+          : '将删除「${node.name}」的开始菜单项，不会卸载程序。',
+      confirmLabel: '删除',
+      danger: true,
+    );
+    if (!confirmed || !mounted) return;
+    await _runOp(() => _startMenu.delete(node.path), '已从开始菜单删除');
+  }
+
+  Future<void> _newFolder() async {
+    final tree = _tree;
+    if (tree == null) return;
+    final created = await showNewFolderDialog(
+      context,
+      service: _startMenu,
+      tree: tree,
+      initialDir: _currentDir,
+    );
+    if (created == true && mounted) await _loadTree(silent: true);
+  }
+
+  Future<void> _addFile() async {
+    try {
+      final source = await _startMenu.pickAnyFile();
+      if (source == null) return;
+      await _runOp(() => _startMenu.importFile(source, _currentDir), '文件已添加到开始菜单');
+    } catch (error) {
+      if (!mounted) return;
+      showAppToast(context, error is AppException ? error.message : error.toString(), error: true);
+    }
+  }
+
+  Future<void> _addFolder() async {
+    try {
+      final source = await _startMenu.pickFolder();
+      if (source == null) return;
+      await _runOp(() => _startMenu.importFolder(source, _currentDir), '文件夹已添加到开始菜单');
+    } catch (error) {
+      if (!mounted) return;
+      showAppToast(context, error is AppException ? error.message : error.toString(), error: true);
+    }
+  }
+
+  Future<void> _openSettings() async {
+    await showSettingsDialog(
+      context,
+      settings: widget.settings,
+      launcher: widget.launcher,
+      startMenu: _startMenu,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: SfColors.bg,
+      body: Stack(
+        children: [
+          Positioned.fill(child: _buildBackground()),
+          Positioned.fill(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 18, 14, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildSearchRow(),
+                  SizedBox(height: _searching ? 14 : 18),
+                  if (_searching)
+                    Expanded(child: _buildSearchLayout())
+                  else ...[
+                    _buildSectionHeader(),
+                    const SizedBox(height: 10),
+                    Expanded(child: _buildGrid()),
+                  ],
+                  const SizedBox(height: 6),
+                  _buildFooter(),
+                ],
+              ),
+            ),
+          ),
+          Positioned(right: 0, bottom: 0, child: _buildResizeGrip()),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBackground() {
+    final path = widget.settings.value.backgroundPath;
+    final hasImage = path != null && File(path).existsSync();
+    final gradient = BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: SfColors.isDark
+            ? const [Color(0xFF232323), Color(0xFF1E1E1E)]
+            : const [Color(0xFFF7F7F7), Color(0xFFEDEDED)],
+      ),
+      border: Border.all(color: SfColors.borderSoft),
+    );
+    if (!hasImage) return Container(decoration: gradient);
+
+    final blur = widget.settings.value.backgroundBlur;
+    Widget image = Image.file(
+      File(path),
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => Container(decoration: gradient),
+    );
+    if (blur > 0.5) {
+      image = ImageFiltered(
+        imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+        child: Transform.scale(scale: 1.08, child: image),
+      );
+    }
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Opacity(opacity: widget.settings.value.backgroundOpacity, child: image),
+          Container(
+            color: SfColors.bg.withOpacity(SfColors.isDark ? 0.55 : 0.65),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSearchRow() {
     return Row(
       children: [
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [SfColors.accent, SfColors.accent2]),
-            borderRadius: BorderRadius.circular(9),
+        Expanded(
+          child: Container(
+            height: 36,
+            decoration: BoxDecoration(
+              color: SfColors.control,
+              borderRadius: BorderRadius.circular(SfRadius.sm),
+              border: Border.all(color: SfColors.border),
+            ),
+            child: Row(
+              children: [
+                const SizedBox(width: 11),
+                Icon(Icons.search_rounded, size: 16, color: SfColors.textFaint),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _search,
+                    focusNode: _searchFocus,
+                    autofocus: true,
+                    style: TextStyle(fontSize: 13, color: SfColors.text),
+                    decoration: InputDecoration(
+                      hintText: '搜索应用、文件，或网页',
+                      hintStyle: TextStyle(fontSize: 13, color: SfColors.textFaint),
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                    onChanged: _onQueryChanged,
+                  ),
+                ),
+                if (_query.isNotEmpty)
+                  MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      onTap: () {
+                        _search.clear();
+                        _onQueryChanged('');
+                        _searchFocus.requestFocus();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Icon(
+                          Icons.cancel_rounded,
+                          size: 15,
+                          color: SfColors.textFaint,
+                        ),
+                      ),
+                    ),
+                  ),
+                const SizedBox(width: 8),
+              ],
+            ),
           ),
-          child: const Icon(Icons.rocket_launch_rounded, size: 18, color: Colors.white),
         ),
-        const SizedBox(width: 10),
-        const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '启动台',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: SfColors.text),
-            ),
-            SizedBox(height: 1),
-            Text(
-              '与开始菜单同步 · 搜索应用库',
-              style: TextStyle(fontSize: 10, color: SfColors.textFaint),
-            ),
-          ],
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+          decoration: BoxDecoration(
+            color: SfColors.text.withOpacity(0.04),
+            borderRadius: BorderRadius.circular(SfRadius.sm),
+            border: Border.all(color: SfColors.borderSoft),
+          ),
+          child: Text(
+            'Esc',
+            style: TextStyle(fontSize: 9.5, color: SfColors.textFaint),
+          ),
         ),
-        const SizedBox(width: 12),
-        const SfBadge(text: 'Win 键呼出', color: SfColors.accent, dense: true),
-        const Spacer(),
+        const SizedBox(width: 2),
         SfIconButton(
           icon: Icons.close_rounded,
           tooltip: '关闭启动台 (Esc)',
@@ -344,199 +743,356 @@ class _LauncherPageState extends State<LauncherPage> {
     );
   }
 
-  Widget _buildSearchBar() {
-    return Container(
-      height: 46,
-      decoration: BoxDecoration(
-        color: const Color(0xFF0D1219),
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(color: SfColors.border),
-      ),
-      child: Row(
-        children: [
-          const SizedBox(width: 12),
-          const Icon(Icons.search_rounded, size: 18, color: SfColors.textFaint),
-          const SizedBox(width: 8),
-          Expanded(
-            child: TextField(
-              controller: _search,
-              focusNode: _searchFocus,
-              autofocus: true,
-              style: const TextStyle(fontSize: 13.5, color: SfColors.text),
-              decoration: const InputDecoration(
-                hintText: '搜索应用库…',
-                hintStyle: TextStyle(fontSize: 13, color: SfColors.textFaint),
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                filled: false,
-                isDense: true,
-                contentPadding: EdgeInsets.zero,
-              ),
-              onChanged: (value) {
-                setState(() {
-                  _query = value;
-                  _selected = 0;
-                });
-              },
+  Widget _buildSectionHeader() {
+    final tree = _tree;
+    final folders = tree == null
+        ? const <StartMenuNode>[]
+        : [
+            for (final child in tree.root.children)
+              if (child.isFolder) ...[
+                child,
+                for (final nested in child.children)
+                  if (nested.isFolder) nested,
+                for (final nested in child.children)
+                  if (nested.isFolder)
+                    for (final deep in nested.children)
+                      if (deep.isFolder) deep,
+              ],
+          ];
+    return Row(
+      children: [
+        Text(
+          _folderPath == null ? '已固定' : '文件夹',
+          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: SfColors.text),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: SizedBox(
+            height: 30,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                _chip('全部', null),
+                for (final folder in folders) ...[
+                  const SizedBox(width: 4),
+                  _chip(folder.name, folder.path),
+                ],
+              ],
             ),
           ),
-          const SfBadge(text: 'Esc 关闭', color: SfColors.textFaint, dense: true),
-          const SizedBox(width: 10),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFolderChips() {
-    final tree = _tree;
-    if (tree == null) return const SizedBox(height: 28);
-    final folders = tree.root.children.where((child) => child.isFolder).toList();
-    return SizedBox(
-      height: 28,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          _chip('全部', null),
-          for (final folder in folders) ...[
-            const SizedBox(width: 6),
-            _chip(folder.name, folder.path),
-          ],
-        ],
-      ),
+        ),
+      ],
     );
   }
 
   Widget _chip(String label, String? path) {
     final active = _folderPath == path;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: () => setState(() {
-          _folderPath = path;
-          _selected = 0;
-        }),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 11),
-          decoration: BoxDecoration(
-            color: active ? SfColors.accent.withOpacity(0.14) : Colors.transparent,
-            borderRadius: BorderRadius.circular(7),
-            border: Border.all(
-              color: active ? SfColors.accent.withOpacity(0.4) : SfColors.borderSoft,
+    return HoverBuilder(
+      builder: (context, hovered) {
+        return MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: () => setState(() {
+              _folderPath = path;
+              _selected = 0;
+            }),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 110),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: active
+                    ? SfColors.accent.withOpacity(0.12)
+                    : (hovered ? SfColors.text.withOpacity(0.05) : Colors.transparent),
+                borderRadius: BorderRadius.circular(SfRadius.sm),
+              ),
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                  color: active ? SfColors.accent : SfColors.textDim,
+                ),
+              ),
             ),
           ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-              color: active ? SfColors.accent : SfColors.textDim,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildContent(List<_LauncherEntry> entries) {
-    final searching = _query.trim().isNotEmpty;
-
-    if (searching) {
-      if (_appsLoading) {
-        return _centerHint('正在扫描应用库…', spinner: true);
-      }
-      if (_appsError != null) {
-        return _centerHint(_appsError!, action: SfButton(label: '重试', icon: Icons.refresh_rounded, onPressed: _ensureApps));
-      }
-      if (entries.isEmpty) {
-        return _centerHint('应用库中没有匹配「${_query.trim()}」的应用');
-      }
-    } else {
-      if (_treeLoading && _tree == null) {
-        return _centerHint('正在读取开始菜单…', spinner: true);
-      }
-      if (_treeError != null) {
-        return _centerHint(_treeError!, action: SfButton(label: '重试', icon: Icons.refresh_rounded, onPressed: _loadTree));
-      }
-      if (entries.isEmpty) {
-        return _centerHint('这个文件夹里还没有应用');
-      }
-    }
-
-    return GridView.builder(
-      padding: const EdgeInsets.only(bottom: 4),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 300,
-        mainAxisExtent: 60,
-        crossAxisSpacing: 8,
-        mainAxisSpacing: 8,
-      ),
-      itemCount: entries.length,
-      itemBuilder: (context, index) {
-        final entry = entries[index];
-        return _tile(entry, index == _selected);
+        );
       },
     );
   }
 
-  Widget _tile(_LauncherEntry entry, bool selected) {
+  Widget _buildGrid() {
+    if (_treeLoading && _tree == null) {
+      return _centerHint('正在读取开始菜单…', spinner: true);
+    }
+    if (_treeError != null) {
+      return _centerHint(
+        _treeError!,
+        action: SfButton(label: '重试', icon: Icons.refresh_rounded, onPressed: _loadTree),
+      );
+    }
+    final entries = _entries;
+    if (entries.isEmpty) {
+      return _centerHint('这里还没有内容，右键可添加文件或文件夹');
+    }
+    return GridView.builder(
+      padding: const EdgeInsets.only(right: 4, bottom: 2),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 148,
+        mainAxisExtent: 100,
+        crossAxisSpacing: 6,
+        mainAxisSpacing: 6,
+      ),
+      itemCount: entries.length,
+      itemBuilder: (context, index) {
+        final entry = entries[index];
+        return _tile(entry, index == _selected, onMenu: (position) {
+          _openEntryMenu(entry, position);
+        });
+      },
+    );
+  }
+
+  Widget _tile(
+    _LauncherEntry entry,
+    bool selected, {
+    required void Function(Offset position) onMenu,
+  }) {
     return HoverBuilder(
       builder: (context, hovered) {
         return MouseRegion(
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
             onTap: () => _launch(entry),
+            onSecondaryTapDown: (details) => onMenu(details.globalPosition),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 130),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
+              duration: const Duration(milliseconds: 100),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              decoration: BoxDecoration(
+                color: selected
+                    ? SfColors.accent.withOpacity(0.1)
+                    : (hovered ? SfColors.text.withOpacity(0.055) : Colors.transparent),
+                borderRadius: BorderRadius.circular(SfRadius.lg),
+                border: Border.all(
+                  color: selected ? SfColors.accent.withOpacity(0.7) : Colors.transparent,
+                ),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (entry.isFolder)
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: SfColors.warning.withOpacity(0.14),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(Icons.folder_rounded, size: 20, color: SfColors.warning),
+                    )
+                  else
+                    AppAvatar(name: entry.name, iconPath: entry.iconPath, size: 32, radius: 8),
+                  const SizedBox(height: 8),
+                  Text(
+                    entry.name,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, height: 1.15, color: SfColors.text),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildSearchLayout() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(flex: 5, child: _buildSearchResults()),
+        const SizedBox(width: 14),
+        Container(width: 1, color: SfColors.borderSoft),
+        const SizedBox(width: 14),
+        Expanded(flex: 4, child: _buildWebResults()),
+      ],
+    );
+  }
+
+  Widget _buildSearchResults() {
+    final apps = _appResults;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _searchHeader('应用', '支持首字母与拼音 · ${apps.length}'),
+        const SizedBox(height: 4),
+        Expanded(
+          flex: 3,
+          child: _appsLoading && _apps == null
+              ? _lineHint('正在扫描应用库…', spinner: true)
+              : (_appsError != null
+                  ? _lineHint(_appsError!)
+                  : (apps.isEmpty
+                      ? _lineHint('没有匹配的应用')
+                      : ListView.builder(
+                          padding: EdgeInsets.zero,
+                          itemCount: apps.length,
+                          itemBuilder: (context, index) => _appRow(
+                            apps[index],
+                            index == _selected,
+                          ),
+                        ))),
+        ),
+        Divider(color: SfColors.borderSoft),
+        const SizedBox(height: 8),
+        _searchHeader(
+          '文件',
+          _filesLoading
+              ? '正在搜索…'
+              : (_filesEngine == 'everything'
+                  ? 'Everything'
+                  : (_files.isEmpty ? '本地索引' : '本地索引')),
+        ),
+        const SizedBox(height: 4),
+        Expanded(
+          flex: 4,
+          child: _filesLoading
+              ? _lineHint('正在搜索文件…', spinner: true)
+              : (_filesError != null
+                  ? _lineHint(_filesError!)
+                  : (_files.isEmpty
+                      ? _lineHint('没有找到匹配的文件')
+                      : ListView.builder(
+                          padding: EdgeInsets.zero,
+                          itemCount: _files.length,
+                          itemBuilder: (context, index) {
+                            final hit = _files[index];
+                            return _fileRow(
+                              hit,
+                              index + apps.length == _selected,
+                            );
+                          },
+                        ))),
+        ),
+      ],
+    );
+  }
+
+  Widget _searchHeader(String title, String hint) {
+    return Row(
+      children: [
+        Text(
+          title,
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: SfColors.text),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            hint,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 10.5, color: SfColors.textFaint),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _appRow(AppCandidate app, bool selected) {
+    return HoverBuilder(
+      builder: (context, hovered) {
+        return MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: () => _launch(_appEntry(app)),
+            onSecondaryTapDown: (details) => _openEntryMenu(_appEntry(app), details.globalPosition),
+            child: Container(
+              height: 40,
+              margin: const EdgeInsets.only(bottom: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               decoration: BoxDecoration(
                 color: selected
                     ? SfColors.accentSoft
-                    : (hovered ? SfColors.surfaceHover : const Color(0xFF0F141D)),
-                borderRadius: BorderRadius.circular(10),
+                    : (hovered ? SfColors.text.withOpacity(0.05) : Colors.transparent),
+                borderRadius: BorderRadius.circular(SfRadius.sm),
                 border: Border.all(
-                  color: selected
-                      ? SfColors.accent.withOpacity(0.55)
-                      : (hovered ? const Color(0xFF2C3A50) : SfColors.borderSoft),
+                  color: selected ? SfColors.accent.withOpacity(0.6) : Colors.transparent,
                 ),
               ),
               child: Row(
                 children: [
-                  AppAvatar(name: entry.name, iconPath: entry.iconPath, size: 34),
-                  const SizedBox(width: 10),
+                  AppAvatar(name: app.name, iconPath: app.iconPath, size: 24, radius: 6),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      app.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, color: SfColors.text),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    app.kind.label,
+                    style: TextStyle(fontSize: 9.5, color: SfColors.textFaint),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _fileRow(FileHit hit, bool selected) {
+    return HoverBuilder(
+      builder: (context, hovered) {
+        return MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: () => _openFileHit(hit),
+            onSecondaryTapDown: (details) => _openFileMenu(hit, details.globalPosition),
+            child: Container(
+              height: 42,
+              margin: const EdgeInsets.only(bottom: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(
+                color: selected
+                    ? SfColors.accentSoft
+                    : (hovered ? SfColors.text.withOpacity(0.05) : Colors.transparent),
+                borderRadius: BorderRadius.circular(SfRadius.sm),
+                border: Border.all(
+                  color: selected ? SfColors.accent.withOpacity(0.6) : Colors.transparent,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    hit.isFolder ? Icons.folder_rounded : Icons.insert_drive_file_outlined,
+                    size: 20,
+                    color: hit.isFolder ? SfColors.warning : SfColors.textDim,
+                  ),
+                  const SizedBox(width: 9),
                   Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          entry.name,
+                          hit.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: SfColors.text,
-                          ),
+                          style: TextStyle(fontSize: 12, color: SfColors.text),
                         ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            SfBadge(text: entry.tag, color: entry.tagColor, dense: true),
-                            if (entry.subtitle != null && entry.subtitle!.isNotEmpty) ...[
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  entry.subtitle!,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 9.5, color: SfColors.textFaint),
-                                ),
-                              ),
-                            ],
-                          ],
+                        Text(
+                          hit.path,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 9.5, color: SfColors.textFaint),
                         ),
                       ],
                     ),
@@ -547,6 +1103,143 @@ class _LauncherPageState extends State<LauncherPage> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildWebResults() {
+    final query = _query.trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              '网页',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: SfColors.text),
+            ),
+            const SizedBox(width: 8),
+            Text('Bing', style: TextStyle(fontSize: 10.5, color: SfColors.textFaint)),
+            const Spacer(),
+            Icon(Icons.open_in_new_rounded, size: 12, color: SfColors.textFaint),
+          ],
+        ),
+        const SizedBox(height: 8),
+        HoverBuilder(
+          builder: (context, hovered) {
+            return MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                onTap: () => PowerService.openUrl(bingSearchUri(query).toString()),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: SfColors.accent.withOpacity(hovered ? 0.14 : 0.08),
+                    borderRadius: BorderRadius.circular(SfRadius.sm),
+                    border: Border.all(color: SfColors.accent.withOpacity(0.25)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.public_rounded, size: 14, color: SfColors.accent),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '在 Bing 中搜索「$query」',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11.5, color: SfColors.accent),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: _webLoading
+              ? _lineHint('正在获取 Bing 搜索结果…', spinner: true)
+              : (_webError != null
+                  ? _lineHint('无法加载网页结果，点击上方卡片在浏览器中搜索。')
+                  : (_web.isEmpty
+                      ? _lineHint('没有网页结果')
+                      : ListView.builder(
+                          padding: EdgeInsets.zero,
+                          itemCount: _web.length,
+                          itemBuilder: (context, index) {
+                            final hit = _web[index];
+                            return HoverBuilder(
+                              builder: (context, hovered) {
+                                return MouseRegion(
+                                  cursor: SystemMouseCursors.click,
+                                  child: GestureDetector(
+                                    onTap: () => PowerService.openUrl(hit.url),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 7,
+                                      ),
+                                      margin: const EdgeInsets.only(bottom: 2),
+                                      decoration: BoxDecoration(
+                                        color: hovered
+                                            ? SfColors.text.withOpacity(0.05)
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(SfRadius.sm),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            hit.title,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: hovered ? SfColors.accent : SfColors.text,
+                                              height: 1.3,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            hit.url,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 9.5,
+                                              color: SfColors.textFaint,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            );
+                          },
+                        ))),
+        ),
+      ],
+    );
+  }
+
+  Widget _lineHint(String message, {bool spinner = false}) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (spinner) ...[
+            const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+            const SizedBox(height: 8),
+          ],
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11.5, color: SfColors.textFaint),
+          ),
+        ],
+      ),
     );
   }
 
@@ -562,7 +1255,7 @@ class _LauncherPageState extends State<LauncherPage> {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12, color: SfColors.textDim),
+            style: TextStyle(fontSize: 12.5, color: SfColors.textDim),
           ),
           if (action != null) ...[
             const SizedBox(height: 14),
@@ -573,25 +1266,161 @@ class _LauncherPageState extends State<LauncherPage> {
     );
   }
 
-  Widget _buildFooter(List<_LauncherEntry> entries) {
+  Widget _buildFooter() {
+    final status = _searching
+        ? '应用 ${_appResults.length} · 文件 ${_files.length}'
+        : (_folderPath == null
+            ? '开始菜单 · ${_entries.length} 项'
+            : '${_folderPath!.split(Platform.pathSeparator).last} · ${_entries.length} 项');
     return Row(
       children: [
-        Icon(
-          _query.trim().isNotEmpty ? Icons.travel_explore_rounded : Icons.widgets_rounded,
-          size: 13,
-          color: SfColors.textFaint,
-        ),
+        Icon(Icons.widgets_outlined, size: 12, color: SfColors.textFaint),
         const SizedBox(width: 6),
-        Text(
-          _query.trim().isNotEmpty ? '应用库结果 · ${entries.length} 项' : '开始菜单应用 · ${entries.length} 项',
-          style: const TextStyle(fontSize: 10, color: SfColors.textFaint),
-        ),
+        Text(status, style: TextStyle(fontSize: 10, color: SfColors.textFaint)),
         const Spacer(),
-        const Text(
-          '↑↓←→ 选择   Enter 打开   Esc 关闭',
+        Text(
+          '右键管理 · ↑↓ 选择 · Enter 打开',
           style: TextStyle(fontSize: 10, color: SfColors.textFaint),
         ),
+        const SizedBox(width: 12),
+        _FooterIcon(
+          icon: Icons.settings_outlined,
+          tooltip: '设置',
+          onTap: _openSettings,
+        ),
+        const SizedBox(width: 2),
+        _buildPowerMenu(),
+        const SizedBox(width: 18),
       ],
+    );
+  }
+
+  Widget _buildPowerMenu() {
+    return PopupMenuButton<String>(
+      tooltip: '电源',
+      offset: const Offset(0, -8),
+      color: SfColors.surfaceHigh,
+      onSelected: (value) async {
+        switch (value) {
+          case 'lock':
+            await PowerService.lock();
+          case 'signout':
+            await PowerService.signOut();
+          case 'sleep':
+            await PowerService.sleep();
+          case 'restart':
+            final ok = await showSfConfirm(
+              context,
+              title: '重启电脑',
+              message: '确定要立即重启这台电脑吗？请先保存未完成的工作。',
+              confirmLabel: '重启',
+              danger: true,
+            );
+            if (ok) await PowerService.restart();
+          case 'shutdown':
+            final ok = await showSfConfirm(
+              context,
+              title: '关机',
+              message: '确定要立即关机吗？请先保存未完成的工作。',
+              confirmLabel: '关机',
+              danger: true,
+            );
+            if (ok) await PowerService.shutdown();
+        }
+      },
+      itemBuilder: (context) => [
+        _menuItem('lock', Icons.lock_outline_rounded, '锁定'),
+        _menuItem('signout', Icons.logout_rounded, '注销'),
+        _menuItem('sleep', Icons.bedtime_outlined, '睡眠'),
+        const PopupMenuDivider(),
+        _menuItem('restart', Icons.restart_alt_rounded, '重启'),
+        _menuItem('shutdown', Icons.power_settings_new_rounded, '关机', danger: true),
+      ],
+      child: Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(SfRadius.sm),
+        ),
+        child: Icon(Icons.power_settings_new_rounded, size: 16, color: SfColors.textDim),
+      ),
+    );
+  }
+
+  Widget _buildResizeGrip() {
+    if (!Platform.isWindows) return const SizedBox.shrink();
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeUpLeftDownRight,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanStart: (details) async {
+          _resizePointer = details.globalPosition;
+          try {
+            final bounds = await windowManager.getBounds();
+            _resizeOrigin = Size(bounds.width, bounds.height);
+          } catch (_) {
+            _resizeOrigin = null;
+          }
+        },
+        onPanUpdate: (details) {
+          final pointer = _resizePointer;
+          final origin = _resizeOrigin;
+          if (pointer == null || origin == null) return;
+          final delta = details.globalPosition - pointer;
+          final width = (origin.width + delta.dx).clamp(640.0, 1600.0);
+          final height = (origin.height + delta.dy).clamp(480.0, 1100.0);
+          windowManager.getBounds().then((bounds) {
+            windowManager.setBounds(
+              Rect.fromLTWH(bounds.left, bounds.top, width, height),
+            );
+          }).catchError((_) {});
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(3),
+          child: Icon(Icons.open_in_full_rounded, size: 11, color: SfColors.textFaint),
+        ),
+      ),
+    );
+  }
+}
+
+class _FooterIcon extends StatefulWidget {
+  const _FooterIcon({required this.icon, required this.tooltip, required this.onTap});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  State<_FooterIcon> createState() => _FooterIconState();
+}
+
+class _FooterIconState extends State<_FooterIcon> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: widget.tooltip,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          behavior: HitTestBehavior.opaque,
+          child: Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: _hovered ? SfColors.text.withOpacity(0.06) : Colors.transparent,
+              borderRadius: BorderRadius.circular(SfRadius.sm),
+            ),
+            child: Icon(widget.icon, size: 16, color: SfColors.textDim),
+          ),
+        ),
+      ),
     );
   }
 }

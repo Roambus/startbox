@@ -37,47 +37,40 @@ class _SfButtonState extends State<SfButton> {
   Widget build(BuildContext context) {
     final enabled = widget.onPressed != null && !widget.busy;
     final height = widget.dense ? 30.0 : 34.0;
+    final dark = SfColors.isDark;
 
-    var background = SfColors.surfaceHigh;
+    var background = SfColors.control;
     var foreground = SfColors.text;
-    Border? border = Border.all(color: SfColors.border);
-    Gradient? gradient;
-    var shadow = const <BoxShadow>[];
+    Border? border = Border.all(color: SfColors.borderSoft);
 
     switch (widget.kind) {
       case SfButtonKind.primary:
-        gradient = const LinearGradient(
-          colors: [SfColors.accent, SfColors.accent2],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        );
-        background = SfColors.accent;
-        foreground = Colors.white;
-        border = null;
-        if (_hovered && enabled) {
-          shadow = [
-            BoxShadow(
-              color: SfColors.accent.withOpacity(0.35),
-              blurRadius: 18,
-              offset: const Offset(0, 4),
-            ),
-          ];
-        }
+        background = _hovered && enabled ? SfColors.accentHover : SfColors.accent;
+        foreground = SfColors.onAccent;
+        border = Border.all(color: dark ? const Color(0x14FFFFFF) : const Color(0x14000000));
       case SfButtonKind.secondary:
-        background = _hovered && enabled ? SfColors.surfaceHover : SfColors.surfaceHigh;
+        background = _hovered && enabled ? SfColors.controlHover : SfColors.control;
         foreground = SfColors.text;
       case SfButtonKind.danger:
-        background = _hovered && enabled ? const Color(0xFF3A1D22) : const Color(0xFF2A161A);
+        background = _hovered && enabled
+            ? SfColors.danger.withOpacity(0.18)
+            : SfColors.danger.withOpacity(0.08);
         foreground = SfColors.danger;
-        border = Border.all(color: SfColors.danger.withOpacity(0.35));
+        border = Border.all(color: SfColors.danger.withOpacity(0.32));
       case SfButtonKind.ghost:
-        background = _hovered && enabled ? Colors.white.withOpacity(0.05) : Colors.transparent;
+        background = _hovered && enabled
+            ? (dark ? Colors.white.withOpacity(0.06) : Colors.black.withOpacity(0.04))
+            : Colors.transparent;
         foreground = SfColors.textDim;
         border = null;
     }
 
     if (!enabled) {
-      foreground = foreground.withOpacity(0.45);
+      foreground = SfColors.textFaint;
+      border = Border.all(color: SfColors.borderSoft);
+      background = widget.kind == SfButtonKind.ghost
+          ? Colors.transparent
+          : (dark ? Colors.white.withOpacity(0.04) : Colors.black.withOpacity(0.03));
     }
 
     final foregroundColor = foreground;
@@ -104,8 +97,8 @@ class _SfButtonState extends State<SfButton> {
           Text(
             widget.label,
             style: TextStyle(
-              fontSize: widget.dense ? 11.5 : 12.5,
-              fontWeight: FontWeight.w600,
+              fontSize: widget.dense ? 12 : 13,
+              fontWeight: FontWeight.w500,
               color: foregroundColor,
             ),
           ),
@@ -114,16 +107,14 @@ class _SfButtonState extends State<SfButton> {
     }
 
     final body = AnimatedContainer(
-      duration: const Duration(milliseconds: 150),
+      duration: const Duration(milliseconds: 120),
       height: height,
       padding: EdgeInsets.symmetric(horizontal: widget.dense ? 12 : 16),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: gradient == null ? background : null,
-        gradient: gradient,
+        color: background,
         borderRadius: BorderRadius.circular(SfRadius.md),
         border: border,
-        boxShadow: shadow,
       ),
       child: content,
     );
@@ -176,13 +167,14 @@ class _SfIconButtonState extends State<SfIconButton> {
         behavior: HitTestBehavior.opaque,
         onTap: enabled ? widget.onPressed : null,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          width: 34,
-          height: 34,
+          duration: const Duration(milliseconds: 120),
+          width: 32,
+          height: 32,
           decoration: BoxDecoration(
-            color: _hovered && enabled ? SfColors.surfaceHover : SfColors.surfaceHigh,
-            borderRadius: BorderRadius.circular(SfRadius.md),
-            border: Border.all(color: SfColors.borderSoft),
+            color: _hovered && enabled
+                ? (SfColors.isDark ? Colors.white.withOpacity(0.06) : Colors.black.withOpacity(0.04))
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(SfRadius.sm),
           ),
           child: Icon(
             widget.icon,
@@ -203,38 +195,39 @@ class SfBadge extends StatelessWidget {
   const SfBadge({
     super.key,
     required this.text,
-    this.color = SfColors.accent,
+    this.color,
     this.icon,
     this.dense = false,
   });
 
   final String text;
-  final Color color;
+  final Color? color;
   final IconData? icon;
   final bool dense;
 
   @override
   Widget build(BuildContext context) {
+    final tint = color ?? SfColors.accent;
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: dense ? 5 : 7, vertical: dense ? 1.5 : 2.5),
+      padding: EdgeInsets.symmetric(horizontal: dense ? 5 : 6, vertical: dense ? 1 : 2),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.14),
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: color.withOpacity(0.28)),
+        color: tint.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(SfRadius.sm),
+        border: Border.all(color: tint.withOpacity(0.22)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: dense ? 9 : 10, color: color),
+            Icon(icon, size: dense ? 9 : 10, color: tint),
             const SizedBox(width: 3),
           ],
           Text(
             text,
             style: TextStyle(
               fontSize: dense ? 9 : 9.5,
-              fontWeight: FontWeight.w600,
-              color: color,
+              fontWeight: FontWeight.w500,
+              color: tint,
               height: 1.2,
             ),
           ),
@@ -258,15 +251,15 @@ class AppAvatar extends StatelessWidget {
   final double size;
   final double? radius;
 
-  static const _palettes = <List<Color>>[
-    [Color(0xFF5B8DEF), Color(0xFF7C5CFF)],
-    [Color(0xFF2FBF9F), Color(0xFF1E9E86)],
-    [Color(0xFFF4A340), Color(0xFFE07A3F)],
-    [Color(0xFFE06C9F), Color(0xFFB14C8D)],
-    [Color(0xFF5AC8FA), Color(0xFF3E8ED0)],
-    [Color(0xFF9B8CFF), Color(0xFF6C5CE7)],
-    [Color(0xFF4ED6A5), Color(0xFF2A9D8F)],
-    [Color(0xFFF27878), Color(0xFFD64545)],
+  static const _palettes = <Color>[
+    Color(0xFF0078D4),
+    Color(0xFF0099BC),
+    Color(0xFF8764B8),
+    Color(0xFFCA5010),
+    Color(0xFF00B294),
+    Color(0xFFC239B3),
+    Color(0xFFE81123),
+    Color(0xFF498205),
   ];
 
   @override
@@ -301,11 +294,7 @@ class AppAvatar extends StatelessWidget {
       child: image ??
           Container(
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: palette,
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
+              color: palette,
               borderRadius: BorderRadius.circular(corner),
             ),
             alignment: Alignment.center,
@@ -313,7 +302,7 @@ class AppAvatar extends StatelessWidget {
               initial,
               style: TextStyle(
                 fontSize: size * 0.42,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 color: Colors.white,
               ),
             ),
@@ -337,16 +326,9 @@ class SfCard extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: SfColors.surfaceHigh,
-        borderRadius: BorderRadius.circular(12),
+        color: SfColors.surface,
+        borderRadius: BorderRadius.circular(SfRadius.lg),
         border: Border.all(color: SfColors.borderSoft),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.35),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
       ),
       child: child,
     );
@@ -398,19 +380,18 @@ class PageHeader extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: const TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w700,
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w600,
                   color: SfColors.text,
-                  letterSpacing: 0.2,
                 ),
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 4),
               Text(
                 subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11.5, color: SfColors.textFaint),
+                style: TextStyle(fontSize: 12.5, color: SfColors.textFaint),
               ),
             ],
           ),
@@ -446,22 +427,22 @@ class SfSearchField extends StatelessWidget {
       child: TextField(
         controller: controller,
         onChanged: onChanged,
-        style: const TextStyle(fontSize: 12, color: SfColors.text),
+        style: TextStyle(fontSize: 12.5, color: SfColors.text),
         decoration: InputDecoration(
           hintText: hint,
           filled: true,
-          fillColor: const Color(0xFF0D1219),
+          fillColor: SfColors.control,
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          prefixIcon: const Icon(Icons.search_rounded, size: 15, color: SfColors.textFaint),
+          prefixIcon: Icon(Icons.search_rounded, size: 15, color: SfColors.textFaint),
           prefixIconConstraints: const BoxConstraints(minWidth: 30, minHeight: 30),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(SfRadius.sm),
-            borderSide: const BorderSide(color: SfColors.borderSoft),
+            borderSide: BorderSide(color: SfColors.border),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(SfRadius.sm),
-            borderSide: const BorderSide(color: SfColors.accent),
+            borderSide: BorderSide(color: SfColors.accent, width: 1.4),
           ),
         ),
       ),
@@ -492,25 +473,25 @@ class EmptyState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 58,
-              height: 58,
+              width: 56,
+              height: 56,
               decoration: BoxDecoration(
-                color: SfColors.accent.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(16),
+                color: SfColors.text.withOpacity(0.04),
+                borderRadius: BorderRadius.circular(SfRadius.lg),
               ),
-              child: Icon(icon, size: 26, color: SfColors.accent),
+              child: Icon(icon, size: 26, color: SfColors.textDim),
             ),
             const SizedBox(height: 16),
             Text(
               title,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: SfColors.text),
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: SfColors.text),
             ),
             if (message != null) ...[
               const SizedBox(height: 6),
               Text(
                 message!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 11.5, color: SfColors.textFaint, height: 1.5),
+                style: TextStyle(fontSize: 12.5, color: SfColors.textFaint, height: 1.5),
               ),
             ],
             if (action != null) ...[
@@ -535,8 +516,8 @@ InputDecoration sfFieldDecoration({
     labelText: label,
     prefixIcon: prefixIcon,
     suffixIcon: suffixIcon,
-    hintStyle: const TextStyle(fontSize: 12, color: SfColors.textFaint),
-    labelStyle: const TextStyle(fontSize: 12, color: SfColors.textDim),
+    hintStyle: TextStyle(fontSize: 12, color: SfColors.textFaint),
+    labelStyle: TextStyle(fontSize: 12, color: SfColors.textDim),
     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
   );
 }
@@ -548,6 +529,7 @@ class SfDialog extends StatelessWidget {
     this.subtitle,
     this.icon,
     this.actions = const [],
+    this.width = 480,
     required this.child,
   });
 
@@ -555,6 +537,7 @@ class SfDialog extends StatelessWidget {
   final String? subtitle;
   final IconData? icon;
   final List<Widget> actions;
+  final double width;
   final Widget child;
 
   @override
@@ -564,18 +547,18 @@ class SfDialog extends StatelessWidget {
       elevation: 0,
       insetPadding: const EdgeInsets.all(24),
       child: Container(
-        width: 470,
+        width: width,
         constraints: const BoxConstraints(maxHeight: 620),
-        padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
+        padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
         decoration: BoxDecoration(
           color: SfColors.surfaceHigh,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: SfColors.border),
+          borderRadius: BorderRadius.circular(SfRadius.lg),
+          border: Border.all(color: SfColors.borderSoft),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.5),
-              blurRadius: 40,
-              offset: const Offset(0, 18),
+              color: Colors.black.withOpacity(SfColors.isDark ? 0.35 : 0.18),
+              blurRadius: 32,
+              offset: const Offset(0, 12),
             ),
           ],
         ),
@@ -589,15 +572,15 @@ class SfDialog extends StatelessWidget {
                 children: [
                   if (icon != null) ...[
                     Container(
-                      width: 34,
-                      height: 34,
+                      width: 32,
+                      height: 32,
                       decoration: BoxDecoration(
                         color: SfColors.accent.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(9),
+                        borderRadius: BorderRadius.circular(SfRadius.sm),
                       ),
                       child: Icon(icon, size: 17, color: SfColors.accent),
                     ),
-                    const SizedBox(width: 11),
+                    const SizedBox(width: 12),
                   ],
                   Expanded(
                     child: Column(
@@ -605,9 +588,9 @@ class SfDialog extends StatelessWidget {
                       children: [
                         Text(
                           title,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
                             color: SfColors.text,
                           ),
                         ),
@@ -615,7 +598,7 @@ class SfDialog extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             subtitle!,
-                            style: const TextStyle(fontSize: 11, color: SfColors.textFaint),
+                            style: TextStyle(fontSize: 11.5, color: SfColors.textFaint),
                           ),
                         ],
                       ],
@@ -677,7 +660,7 @@ Future<bool> showSfConfirm(
           children: [
             Text(
               message,
-              style: const TextStyle(fontSize: 12.5, color: SfColors.textDim, height: 1.65),
+              style: TextStyle(fontSize: 13, color: SfColors.textDim, height: 1.6),
             ),
             if (extraNote != null && extraNote.trim().isNotEmpty) ...[
               const SizedBox(height: 12),
@@ -685,13 +668,13 @@ Future<bool> showSfConfirm(
                 width: double.infinity,
                 padding: const EdgeInsets.all(11),
                 decoration: BoxDecoration(
-                  color: SfColors.warning.withOpacity(0.08),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: SfColors.warning.withOpacity(0.22)),
+                  color: SfColors.warning.withOpacity(0.07),
+                  borderRadius: BorderRadius.circular(SfRadius.sm),
+                  border: Border.all(color: SfColors.warning.withOpacity(0.2)),
                 ),
                 child: Text(
                   extraNote,
-                  style: const TextStyle(fontSize: 11, color: SfColors.warning, height: 1.55),
+                  style: TextStyle(fontSize: 11.5, color: SfColors.warning, height: 1.55),
                 ),
               ),
             ],
@@ -717,7 +700,7 @@ void showAppToast(BuildContext context, String message, {bool error = false}) {
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(fontSize: 12, color: SfColors.text),
+              style: TextStyle(fontSize: 12, color: SfColors.text),
             ),
           ),
         ],
@@ -725,10 +708,10 @@ void showAppToast(BuildContext context, String message, {bool error = false}) {
       duration: const Duration(seconds: 3),
       behavior: SnackBarBehavior.floating,
       width: 440,
-      backgroundColor: const Color(0xFF1B2432),
+      backgroundColor: SfColors.surfaceHigh,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: BorderSide(color: color.withOpacity(0.4)),
+        borderRadius: BorderRadius.circular(SfRadius.lg),
+        side: BorderSide(color: color.withOpacity(0.35)),
       ),
     ),
   );

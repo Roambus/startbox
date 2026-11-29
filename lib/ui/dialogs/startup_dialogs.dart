@@ -120,7 +120,7 @@ class _NewStartupDialogState extends State<_NewStartupDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('启动方式', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
+          Text('启动方式', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
           const SizedBox(height: 6),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -134,7 +134,7 @@ class _NewStartupDialogState extends State<_NewStartupDialog> {
                 value: _source,
                 isExpanded: true,
                 dropdownColor: SfColors.surfaceHigh,
-                style: const TextStyle(fontSize: 12, color: SfColors.text),
+                style: TextStyle(fontSize: 12, color: SfColors.text),
                 items: [
                   for (final source in StartupSource.creatable)
                     DropdownMenuItem<StartupSource>(
@@ -151,23 +151,23 @@ class _NewStartupDialogState extends State<_NewStartupDialog> {
             ),
           ),
           const SizedBox(height: 12),
-          const Text('名称', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
+          Text('名称', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
           const SizedBox(height: 6),
           TextField(
             controller: _name,
             autofocus: true,
-            style: const TextStyle(fontSize: 12.5, color: SfColors.text),
+            style: TextStyle(fontSize: 12.5, color: SfColors.text),
             decoration: sfFieldDecoration(hint: '显示在启动项列表中的名称'),
           ),
           const SizedBox(height: 12),
-          const Text('程序', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
+          Text('程序', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
           const SizedBox(height: 6),
           Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: _target,
-                  style: const TextStyle(fontSize: 11.5, color: SfColors.text),
+                  style: TextStyle(fontSize: 11.5, color: SfColors.text),
                   decoration: sfFieldDecoration(hint: r'例如：C:\Program Files\App\app.exe'),
                 ),
               ),
@@ -181,11 +181,11 @@ class _NewStartupDialogState extends State<_NewStartupDialog> {
             ],
           ),
           const SizedBox(height: 12),
-          const Text('启动参数（可选）', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
+          Text('启动参数（可选）', style: TextStyle(fontSize: 11, color: SfColors.textDim)),
           const SizedBox(height: 6),
           TextField(
             controller: _arguments,
-            style: const TextStyle(fontSize: 11.5, color: SfColors.text),
+            style: TextStyle(fontSize: 11.5, color: SfColors.text),
             decoration: sfFieldDecoration(hint: '例如：--silent'),
           ),
           const SizedBox(height: 14),
@@ -221,12 +221,12 @@ class _NewStartupDialogState extends State<_NewStartupDialog> {
                   : (_source.isTask
                       ? '计划任务会在当前用户登录时触发，可设置为最高权限运行。'
                       : '${_source.label} 方式写入后可在列表中随时启用或禁用。'),
-              style: const TextStyle(fontSize: 10.5, color: SfColors.textDim, height: 1.55),
+              style: TextStyle(fontSize: 10.5, color: SfColors.textDim, height: 1.55),
             ),
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!, style: const TextStyle(fontSize: 11, color: SfColors.danger)),
+            Text(_error!, style: TextStyle(fontSize: 11, color: SfColors.danger)),
           ],
         ],
       ),
@@ -246,7 +246,7 @@ class _NewStartupDialogState extends State<_NewStartupDialog> {
           child: Text(
             label,
             maxLines: 2,
-            style: const TextStyle(fontSize: 10.5, color: SfColors.textDim, height: 1.35),
+            style: TextStyle(fontSize: 10.5, color: SfColors.textDim, height: 1.35),
           ),
         ),
       ],
@@ -339,7 +339,7 @@ class _SwitchMethodDialogState extends State<_SwitchMethodDialog> {
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: SfColors.warning.withOpacity(0.25)),
               ),
-              child: const Text(
+              child: Text(
                 '该启动项没有可识别的程序路径，无法迁移。',
                 style: TextStyle(fontSize: 11, color: SfColors.warning),
               ),
@@ -364,13 +364,13 @@ class _SwitchMethodDialogState extends State<_SwitchMethodDialog> {
                       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                       title: Text(
                         source.label,
-                        style: const TextStyle(fontSize: 11.5, color: SfColors.text),
+                        style: TextStyle(fontSize: 11.5, color: SfColors.text),
                       ),
                       subtitle: Text(
                         source.isService
                             ? '需要管理员权限 · 开机即启动'
                             : (source.requiresAdminToCreate ? '需要管理员权限' : '无需额外权限'),
-                        style: const TextStyle(fontSize: 9.5, color: SfColors.textFaint),
+                        style: TextStyle(fontSize: 9.5, color: SfColors.textFaint),
                       ),
                       onChanged: _busy
                           ? null
@@ -383,7 +383,7 @@ class _SwitchMethodDialogState extends State<_SwitchMethodDialog> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!, style: const TextStyle(fontSize: 11, color: SfColors.danger)),
+            Text(_error!, style: TextStyle(fontSize: 11, color: SfColors.danger)),
           ],
         ],
       ),

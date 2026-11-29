@@ -7,6 +7,7 @@ import 'app.dart';
 import 'launcher/launcher_bridge.dart';
 import 'launcher/launcher_controller.dart';
 import 'services/system_service.dart';
+import 'settings/app_settings.dart';
 import 'state/app_state.dart';
 import 'ui/theme.dart';
 
@@ -17,6 +18,7 @@ Future<void> main(List<String> args) async {
     await windowManager.ensureInitialized();
   }
 
+  final settings = await SettingsController.load();
   final state = AppState();
   await state.initialize();
 
@@ -32,23 +34,24 @@ Future<void> main(List<String> args) async {
     }
   }
 
-  final launcher = LauncherController();
+  final launcher = LauncherController(settings: settings);
   LauncherBridge.install(launcher);
 
   if (Platform.isWindows) {
-    const options = WindowOptions(
-      size: Size(1320, 860),
-      minimumSize: Size(1120, 720),
+    final options = WindowOptions(
+      size: const Size(1320, 860),
+      minimumSize: const Size(1120, 720),
       center: true,
-      backgroundColor: SfColors.bgDeep,
+      backgroundColor: SfColors.bg,
       titleBarStyle: TitleBarStyle.hidden,
       title: 'StartForge',
     );
     await windowManager.waitUntilReadyToShow(options, () async {
       await windowManager.show();
       await windowManager.focus();
+      await windowManager.setOpacity(settings.value.windowOpacity);
     });
   }
 
-  runApp(StartForgeApp(state: state, launcher: launcher));
+  runApp(StartForgeApp(state: state, launcher: launcher, settings: settings));
 }

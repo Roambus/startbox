@@ -47,22 +47,9 @@ bool IsStartMenuProcess(DWORD pid) {
   return match;
 }
 
-// 开始菜单是 UWP 界面，PostMessage 收效甚微；让它获得焦点后模拟 Esc 关闭。
-void DismissStartMenu(HWND start_menu) {
-  if (!SetForegroundWindow(start_menu)) {
-    return;
-  }
-  // 如果焦点没有真正切换，发送 Esc 可能误伤其他窗口。
-  if (GetForegroundWindow() != start_menu) {
-    return;
-  }
-  INPUT inputs[2] = {};
-  inputs[0].type = INPUT_KEYBOARD;
-  inputs[0].ki.wVk = VK_ESCAPE;
-  inputs[1].type = INPUT_KEYBOARD;
-  inputs[1].ki.wVk = VK_ESCAPE;
-  inputs[1].ki.dwFlags = KEYEVENTF_KEYUP;
-  SendInput(2, inputs, sizeof(INPUT));
+// 原生开始菜单是 UWP 界面，直接隐藏窗口，确保它在启动台出现前不会闪出来。
+void SuppressStartMenu(HWND start_menu) {
+  ShowWindow(start_menu, SW_HIDE);
 }
 
 }  // namespace
@@ -189,5 +176,5 @@ void CALLBACK LauncherHook::WinEventProc(HWINEVENTHOOK /*hook*/, DWORD event,
   }
   LauncherHook& self = Instance();
   self.Trigger();
-  DismissStartMenu(hwnd);
+  SuppressStartMenu(hwnd);
 }

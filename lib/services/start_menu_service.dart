@@ -177,6 +177,32 @@ class StartMenuService {
     return _clean(result.data['path']);
   }
 
+  Future<String?> pickAnyFile() async {
+    final result = await PsRunner.instance.run('sm-ops.ps1', payload: {'action': 'pick-any-file'});
+    if (!result.ok) {
+      throw AppException(PsRunner.describe(result), code: result.code, detail: result.error);
+    }
+    return _clean(result.data['path']);
+  }
+
+  Future<String?> pickImage() async {
+    final result = await PsRunner.instance.run('sm-ops.ps1', payload: {'action': 'pick-image'});
+    if (!result.ok) {
+      throw AppException(PsRunner.describe(result), code: result.code, detail: result.error);
+    }
+    return _clean(result.data['path']);
+  }
+
+  /// 把任意文件复制到开始菜单目录（用于在启动台/管理页添加文件）。
+  Future<void> importFile(String source, String destinationDir) async {
+    await _op('import-file', {'source': source, 'dir': destinationDir});
+  }
+
+  /// 把整个文件夹复制到开始菜单目录。
+  Future<void> importFolder(String source, String destinationDir) async {
+    await _op('import-folder', {'source': source, 'dir': destinationDir});
+  }
+
   Future<String?> pickFolder() async {
     final result = await PsRunner.instance.run('sm-ops.ps1', payload: {'action': 'pick-folder'});
     if (!result.ok) {
