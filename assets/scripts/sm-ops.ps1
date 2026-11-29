@@ -42,12 +42,17 @@ function Get-UserPrograms {
 function Assert-InsideUserMenu {
     param([string]$Path)
     if ([string]::IsNullOrWhiteSpace($Path)) { Fail 'invalid-target' 'A path is required.' }
-    $root = [IO.Path]::GetFullPath((Get-UserPrograms))
+    $roots = @(
+        ([IO.Path]::GetFullPath((Get-UserPrograms))).TrimEnd('\'),
+        ([IO.Path]::GetFullPath([Environment]::GetFolderPath('CommonPrograms'))).TrimEnd('\')
+    )
     $full = [IO.Path]::GetFullPath($Path)
-    if (-not $full.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) {
-        Fail 'denied' ('Path is outside the user Start Menu: ' + $full)
+    foreach ($root in $roots) {
+        if ([string]::IsNullOrWhiteSpace($root)) { continue }
+        if ($full -ieq $root) { return $full }
+        if ($full.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) { return $full }
     }
-    return $full
+    Fail 'denied' ('Path is outside the Start Menu: ' + $full)
 }
 
 function Get-CleanName {

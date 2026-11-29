@@ -52,6 +52,22 @@ void SuppressStartMenu(HWND start_menu) {
   ShowWindow(start_menu, SW_HIDE);
 }
 
+// 枚举并隐藏当前已经出现的原生开始菜单（钩子失效时的兜底）。
+BOOL CALLBACK HideStartMenuProc(HWND hwnd, LPARAM lparam) {
+  DWORD pid = 0;
+  GetWindowThreadProcessId(hwnd, &pid);
+  if (pid != 0 && IsStartMenuProcess(pid)) {
+    SuppressStartMenu(hwnd);
+    *reinterpret_cast<bool*>(lparam) = true;
+  }
+  return TRUE;
+}
+
+void HideStartMenuWindows() {
+  bool hidden = false;
+  EnumWindows(HideStartMenuProc, reinterpret_cast<LPARAM>(&hidden));
+}
+
 }  // namespace
 
 LauncherHook& LauncherHook::Instance() {
@@ -64,6 +80,10 @@ void LauncherHook::Install(HWND host) {
   if (!keyboard_hook_) {
     keyboard_hook_ = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc,
                                        GetModuleHandleW(nullptr), 0);
+  }
+  if (!mouse_hook_) {
+    mouse_hook_ = SetWindowsHookExW(WH_MOUSE_LL, MouseProc,
+                                    GetModuleHandleW(nullptr), 0);
   }
   if (!winevent_hook_) {
     winevent_hook_ = SetWinEventHook(
@@ -82,11 +102,16 @@ void LauncherHook::Uninstall() {
     UnhookWindowsHookEx(keyboard_hook_);
     keyboard_hook_ = nullptr;
   }
+  if (mouse_hook_) {
+    UnhookWindowsHookEx(mouse_hook_);
+    mouse_hook_ = nullptr;
+  }
   if (winevent_hook_) {
     UnhookWinEvent(winevent_hook_);
     winevent_hook_ = nullptr;
   }
   host_ = nullptr;
+  launcher_visible_ = false;
   win_down_ = false;
   win_injected_ = false;
   win_vk_ = VK_LWIN;
@@ -94,10 +119,12 @@ void LauncherHook::Uninstall() {
 
 void LauncherHook::Trigger(int source) {
   const ULONGLONG now = GetTickCount64();
-  if (now - last_trigger_ < 350) {
+  if (now - last_trigger_ < 300) {
     return;
   }
   last_trigger_ = now;
+  // 无论钩子是否成功吞掉按键，都先把已经弹出的原生开始菜单藏起来。
+  HideStartMenuWindows();
   if (host_) {
     PostMessageW(host_, kLauncherToggleMessage, static_cast<WPARAM>(source), 0);
   }
@@ -157,6 +184,25 @@ LRESULT CALLBACK LauncherHook::KeyboardProc(int code, WPARAM wparam,
   }
 
   return CallNextHookEx(nullptr, code, wparam, lparam);
+}
+
+LRESULT CALLBACK LauncherHook::MouseProc(int code, WPARAM wparam,
+                                         LPARAM lparam) {
+  LauncherHook& self = Instance();
+  if (code == HC_ACTION && self.launcher_visible_ && self.host_ != nullptr &&
+      wparam == WM_LBUTTONDOWN) {
+    const auto* info = reinterpret_cast<MSLLHOOKSTRUCT*>(lparam);
+    RECT rect = {};
+    if (GetWindowRect(self.host_, &rect)) {
+      const POINT pt = info->pt;
+      const bool inside = pt.x >= rect.left && pt.x < rect.right &&
+                          pt.y >= rect.top && pt.y < rect.bottom;
+      if (!inside) {
+        PostMessageW(self.host_, kLauncherOutsideMessage, 0, 0);
+      }
+    }
+  }
+  return CallNextHookEx(self.mouse_hook_, code, wparam, lparam);
 }
 
 void CALLBACK LauncherHook::WinEventProc(HWINEVENTHOOK /*hook*/, DWORD event,

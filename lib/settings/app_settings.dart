@@ -31,6 +31,10 @@ class AppSettings {
   String? backgroundPath;
   double backgroundOpacity;
   double backgroundBlur;
+  /// 关闭窗口时驻留托盘，并通过计划任务开机静默启动。
+  bool startWithWindows;
+  /// 启动台第一页固定的应用（"app:<id>" 或 "sm:<开始菜单路径>"）。
+  List<String> pinnedIds;
 
   AppSettings({
     this.themeMode = SfThemeMode.system,
@@ -40,6 +44,8 @@ class AppSettings {
     this.backgroundPath,
     this.backgroundOpacity = 1,
     this.backgroundBlur = 0,
+    this.startWithWindows = true,
+    this.pinnedIds = const [],
   });
 
   static AppSettings fromJson(Map<String, dynamic> json) {
@@ -49,6 +55,14 @@ class AppSettings {
     }
 
     final path = json['backgroundPath']?.toString();
+    final rawPinned = json['pinnedIds'];
+    final pinned = <String>[];
+    if (rawPinned is List) {
+      for (final item in rawPinned) {
+        final text = item?.toString().trim() ?? '';
+        if (text.isNotEmpty) pinned.add(text);
+      }
+    }
     return AppSettings(
       themeMode: SfThemeMode.parse(json['themeMode']),
       windowOpacity: number(json['windowOpacity'], 1).clamp(0.5, 1),
@@ -57,6 +71,8 @@ class AppSettings {
       backgroundPath: (path == null || path.trim().isEmpty) ? null : path,
       backgroundOpacity: number(json['backgroundOpacity'], 1).clamp(0.1, 1),
       backgroundBlur: number(json['backgroundBlur'], 0).clamp(0, 30),
+      startWithWindows: json['startWithWindows'] != false,
+      pinnedIds: pinned,
     );
   }
 
@@ -68,6 +84,8 @@ class AppSettings {
         'backgroundPath': backgroundPath,
         'backgroundOpacity': backgroundOpacity,
         'backgroundBlur': backgroundBlur,
+        'startWithWindows': startWithWindows,
+        'pinnedIds': pinnedIds,
       };
 
   /// 根据主屏幕可见尺寸计算启动台实际大小，并保证最小可用尺寸。
@@ -87,6 +105,8 @@ class AppSettings {
         backgroundPath: backgroundPath,
         backgroundOpacity: backgroundOpacity,
         backgroundBlur: backgroundBlur,
+        startWithWindows: startWithWindows,
+        pinnedIds: List<String>.from(pinnedIds),
       );
 }
 

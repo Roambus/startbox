@@ -2,7 +2,11 @@ import '../core/ps_runner.dart';
 import '../models/app_candidate.dart';
 
 class AppsService {
-  List<AppCandidate>? _cache;
+  AppsService();
+
+  /// 全应用共享同一份扫描结果，避免启动台每次打开都重新扫描。
+  static final AppsService instance = AppsService();
+  static List<AppCandidate>? _cache;
 
   Future<List<AppCandidate>> scan({bool force = false}) async {
     if (!force && _cache != null) return _cache!;
@@ -21,6 +25,8 @@ class AppsService {
     _cache = apps;
     return apps;
   }
+
+  List<AppCandidate>? get cached => _cache;
 
   void clearCache() {
     _cache = null;

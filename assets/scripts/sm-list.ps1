@@ -173,6 +173,37 @@ try {
 
     $commonExists = Test-Path -LiteralPath $commonPath
 
+    # 把「所有用户」的开始菜单也纳入同一棵树，避免只能看到当前用户的部分应用。
+    if ($commonExists) {
+        $byName = @{}
+        foreach ($node in $rootChildren) {
+            $byName[([string]$node.name).ToLowerInvariant()] = $node
+        }
+        try {
+            $commonEntries = @(Get-ChildItem -LiteralPath $commonPath -Force -ErrorAction SilentlyContinue |
+                Sort-Object @{ Expression = { -not $_.PSIsContainer } }, Name)
+            foreach ($child in $commonEntries) {
+                if ($child.Name -ieq 'desktop.ini') { continue }
+                if ($child.Attributes -band [IO.FileAttributes]::System) { continue }
+                $node = New-Node -Item $child
+                $key = ([string]$node.name).ToLowerInvariant()
+                $existing = $byName[$key]
+                if ($null -ne $existing -and $existing['isFolder'] -and $node['isFolder']) {
+                    # 同名文件夹（例如 Startup）：合并内容而不是重复显示。
+                    $existing['children'] = @($existing['children']) + @($node['children'])
+                }
+                elseif ($null -ne $existing) {
+                    continue
+                }
+                else {
+                    [void]$rootChildren.Add($node)
+                    $byName[$key] = $node
+                }
+            }
+        }
+        catch { }
+    }
+
     Write-Result ([ordered]@{
             ok           = $true
             root         = [ordered]@{

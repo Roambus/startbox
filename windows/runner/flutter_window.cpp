@@ -9,6 +9,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "launcher_hook.h"
+#include "tray_icon.h"
 
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
@@ -42,6 +43,27 @@ bool FlutterWindow::OnCreate() {
           flutter_controller_->engine()->messenger(), "startforge/launcher",
           &flutter::StandardMethodCodec::GetInstance());
   LauncherHook::Instance().Install(GetHandle());
+  TrayIcon::Instance().Install(GetHandle());
+
+  launcher_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() == "quit") {
+          TrayIcon::Instance().Uninstall();
+          allow_close_ = true;
+          PostMessageW(GetHandle(), WM_CLOSE, 0, 0);
+          result->Success();
+          return;
+        }
+        if (call.method_name() == "setLauncherVisible") {
+          const auto* visible = std::get_if<bool>(call.arguments());
+          LauncherHook::Instance().SetLauncherVisible(visible != nullptr && *visible);
+          result->Success();
+          return;
+        }
+        result->NotImplemented();
+      });
 
   theme_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
@@ -63,7 +85,9 @@ bool FlutterWindow::OnCreate() {
       });
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+    if (!start_hidden_) {
+      this->Show();
+    }
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -75,6 +99,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  TrayIcon::Instance().Uninstall();
   LauncherHook::Instance().Uninstall();
   theme_channel_.reset();
   launcher_channel_.reset();
@@ -94,6 +119,41 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       auto source = std::make_unique<flutter::EncodableValue>(
           static_cast<int32_t>(wparam));
       launcher_channel_->InvokeMethod("toggle", std::move(source));
+    }
+    return 0;
+  }
+
+  if (message == kLauncherOutsideMessage) {
+    if (launcher_channel_) {
+      launcher_channel_->InvokeMethod("outsideClick", nullptr);
+    }
+    return 0;
+  }
+
+  if (message == TrayIcon::kTrayMessage) {
+    TrayIcon::Instance().HandleMessage(lparam);
+    return 0;
+  }
+
+  if (message == TrayIcon::kShowManagerMessage) {
+    if (launcher_channel_) {
+      launcher_channel_->InvokeMethod("showManager", nullptr);
+    }
+    return 0;
+  }
+
+  if (message == TrayIcon::kExitMessage) {
+    TrayIcon::Instance().Uninstall();
+    allow_close_ = true;
+    PostMessageW(hwnd, WM_CLOSE, 0, 0);
+    return 0;
+  }
+
+  // 关闭按钮只隐藏窗口，进程继续驻留托盘，Win 键钩子也保持生效。
+  if (message == WM_CLOSE && !allow_close_) {
+    ShowWindow(hwnd, SW_HIDE);
+    if (launcher_channel_) {
+      launcher_channel_->InvokeMethod("windowHidden", nullptr);
     }
     return 0;
   }

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
@@ -62,6 +63,7 @@ class _StartForgeAppState extends State<StartForgeApp> with WidgetsBindingObserv
   void _onSettingsChanged() {
     if (Platform.isWindows) {
       windowManager.setOpacity(widget.settings.value.windowOpacity).catchError((_) {});
+      widget.launcher.rememberOpacity(widget.settings.value.windowOpacity);
     }
     if (mounted) setState(() {});
   }
@@ -98,6 +100,7 @@ class _StartForgeAppState extends State<StartForgeApp> with WidgetsBindingObserv
         return MaterialApp(
           title: 'StartForge',
           debugShowCheckedModeBanner: false,
+          scrollBehavior: const _SfScrollBehavior(),
           theme: buildSfTheme(Brightness.light),
           darkTheme: buildSfTheme(Brightness.dark),
           themeMode: _themeMode(),
@@ -107,13 +110,37 @@ class _StartForgeAppState extends State<StartForgeApp> with WidgetsBindingObserv
                   launcher: widget.launcher,
                   settings: widget.settings,
                 )
-              : AppShell(
-                  state: widget.state,
-                  launcher: widget.launcher,
-                  settings: widget.settings,
-                ),
+              : (widget.launcher.managerVisible
+                  ? AppShell(
+                      state: widget.state,
+                      launcher: widget.launcher,
+                      settings: widget.settings,
+                    )
+                  : const SizedBox.shrink()),
         );
       },
     );
+  }
+}
+
+/// 同时允许鼠标拖拽与触摸滑动，便于触摸屏使用启动台。
+class _SfScrollBehavior extends MaterialScrollBehavior {
+  const _SfScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => const {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.trackpad,
+      };
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    return child;
   }
 }

@@ -251,17 +251,6 @@ class AppAvatar extends StatelessWidget {
   final double size;
   final double? radius;
 
-  static const _palettes = <Color>[
-    Color(0xFF0078D4),
-    Color(0xFF0099BC),
-    Color(0xFF8764B8),
-    Color(0xFFCA5010),
-    Color(0xFF00B294),
-    Color(0xFFC239B3),
-    Color(0xFFE81123),
-    Color(0xFF498205),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final corner = radius ?? size * 0.28;
@@ -276,6 +265,9 @@ class AppAvatar extends StatelessWidget {
             file,
             width: size,
             height: size,
+            // 按显示尺寸解码，避免把 256px 图标整张留在图片缓存里。
+            cacheWidth: (size * 2).round().clamp(16, 512),
+            gaplessPlayback: true,
             fit: BoxFit.contain,
             filterQuality: FilterQuality.medium,
             errorBuilder: (_, __, ___) => const SizedBox.shrink(),
@@ -284,29 +276,11 @@ class AppAvatar extends StatelessWidget {
       }
     }
 
-    final colorIndex = name.isEmpty ? 0 : name.codeUnits.fold<int>(0, (a, b) => a + b) % _palettes.length;
-    final palette = _palettes[colorIndex];
-    final initial = name.isEmpty ? '?' : name.characters.first.toUpperCase();
-
+    // 扫不到图标时留空，不使用字母占位。
     return SizedBox(
       width: size,
       height: size,
-      child: image ??
-          Container(
-            decoration: BoxDecoration(
-              color: palette,
-              borderRadius: BorderRadius.circular(corner),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              initial,
-              style: TextStyle(
-                fontSize: size * 0.42,
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
-              ),
-            ),
-          ),
+      child: image,
     );
   }
 }

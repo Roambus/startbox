@@ -1,13 +1,17 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../settings/app_settings.dart';
 
-/// 控制「启动台」窗口的显示：把主窗口临时缩放成启动台尺寸并置顶，
-/// 关闭时恢复原来的窗口位置、大小与置顶状态。
+/// 控制唯一的应用窗口在「管理器」和「启动台」两种形态之间切换。
+///
+/// 关闭启动台时窗口直接隐藏（驻留托盘），不会跳回管理器；
+/// 只有托盘点击或显式请求才会重新打开管理器。
 class LauncherController extends ChangeNotifier with WindowListener {
   LauncherController({required this.settings}) {
     if (Platform.isWindows) {
@@ -17,19 +21,22 @@ class LauncherController extends ChangeNotifier with WindowListener {
 
   final SettingsController settings;
 
+  static const _native = MethodChannel('startforge/launcher');
+
   bool visible = false;
+  bool managerVisible = false;
+
   bool _busy = false;
   bool _restoring = false;
   int _dialogLocks = 0;
-  DateTime? _hiddenByBlurAt;
+  DateTime? _hiddenAt;
 
-  Rect? _savedBounds;
-  bool _savedOnTop = false;
-  bool _wasVisible = true;
-  bool _wasMinimized = false;
-  bool _wasMaximized = false;
+  Rect? _managerBounds;
+  double _managerOpacity = 1;
 
   static const managerMinSize = Size(1120, 720);
+  static const managerDefaultSize = Size(1320, 860);
+  static const launcherMinSize = Size(560, 420);
 
   /// 打开系统文件选择器等外部窗口时，暂时不要因为失焦而关闭启动台。
   void beginDialog() {
@@ -63,80 +70,159 @@ class LauncherController extends ChangeNotifier with WindowListener {
     return settings.value.launcherSizeFor(screen);
   }
 
+  Rect _centerRect(Size size, Size screen) {
+    return Rect.fromLTWH(
+      ((screen.width - size.width) / 2).clamp(0.0, screen.width),
+      ((screen.height - size.height) / 2).clamp(0.0, screen.height),
+      size.width,
+      size.height,
+    );
+  }
+
   /// 刚刚因为点击启动台外部而关闭：用于忽略这次点击顺带触发的开始菜单事件，
   /// 避免启动台刚关掉又被重新打开。
   bool consumeBlurClose() {
-    final at = _hiddenByBlurAt;
-    _hiddenByBlurAt = null;
+    final at = _hiddenAt;
+    _hiddenAt = null;
     return at != null && DateTime.now().difference(at).inMilliseconds < 600;
   }
 
   Future<void> toggle() => visible ? hide() : show();
 
+  /// 显示启动台（缩放并置顶，不在任务栏显示）。
   Future<void> show() async {
     if (visible || _busy) return;
     _busy = true;
     try {
       if (Platform.isWindows) {
         try {
-          _savedBounds = await windowManager.getBounds();
-          _savedOnTop = await windowManager.isAlwaysOnTop();
-          _wasVisible = await windowManager.isVisible();
-          _wasMinimized = await windowManager.isMinimized();
-          _wasMaximized = await windowManager.isMaximized();
-          if (_wasMaximized) {
-            await windowManager.unmaximize();
+          if (managerVisible) {
+            _managerBounds = await windowManager.getBounds();
           }
+          if (await windowManager.isMinimized()) {
+            await windowManager.restore();
+          }
+          final screen = await screenSize() ?? const Size(1280, 800);
           final size = await _targetSize();
-          await windowManager.setMinimumSize(const Size(640, 480));
-          final center = _savedBounds?.center ?? const Offset(700, 440);
-          await windowManager.setBounds(
-            Rect.fromCenter(center: center, width: size.width, height: size.height),
-          );
+          await windowManager.setMinimumSize(launcherMinSize);
+          await windowManager.setBounds(_centerRect(size, screen));
           await windowManager.setAlwaysOnTop(true);
           await windowManager.setSkipTaskbar(true);
           await windowManager.show();
           await windowManager.focus();
-          await windowManager.setSkipTaskbar(true);
         } catch (_) {
           // 窗口操作失败不应阻断启动台展示。
         }
       }
       visible = true;
+      managerVisible = false;
+    } finally {
+      _busy = false;
+    }
+    _syncNative(true);
+    notifyListeners();
+  }
+
+  /// 关闭启动台：窗口隐藏到托盘，不恢复也不唤起管理器。
+  Future<void> hide({bool focusAfter = false}) async {
+    if (!visible || _dialogLocks > 0) return;
+    await _hideWindow();
+    notifyListeners();
+  }
+
+  Future<void> _hideWindow() async {
+    visible = false;
+    managerVisible = false;
+    _hiddenAt = DateTime.now();
+    _syncNative(false);
+    if (!Platform.isWindows) return;
+    _restoring = true;
+    try {
+      await windowManager.setAlwaysOnTop(false);
+      await windowManager.setSkipTaskbar(false);
+      await windowManager.hide();
+    } catch (_) {
+      // 忽略隐藏失败。
+    } finally {
+      _restoring = false;
+    }
+  }
+
+  /// 打开管理器主界面（托盘点击 / 快捷入口）。
+  Future<void> showManager() async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      _syncNative(false);
+      if (visible) {
+        await _hideWindow();
+      }
+      if (Platform.isWindows) {
+        try {
+          await windowManager.setAlwaysOnTop(false);
+          await windowManager.setSkipTaskbar(false);
+          await windowManager.setMinimumSize(managerMinSize);
+          if (await windowManager.isMinimized()) {
+            await windowManager.restore();
+          }
+          final screen = await screenSize() ?? const Size(1440, 900);
+          final width = math.min(managerDefaultSize.width, screen.width * 0.92);
+          final height = math.min(managerDefaultSize.height, screen.height * 0.9);
+          final size = Size(
+            math.max(width, math.min(managerMinSize.width, screen.width)),
+            math.max(height, math.min(managerMinSize.height, screen.height)),
+          );
+          final bounds = _managerBounds;
+          if (bounds != null) {
+            final maxWidth = math.max(bounds.width, managerMinSize.width);
+            final maxHeight = math.max(bounds.height, managerMinSize.height);
+            await windowManager.setBounds(Rect.fromLTWH(
+              bounds.left,
+              bounds.top,
+              math.min(maxWidth, screen.width),
+              math.min(maxHeight, screen.height),
+            ));
+          } else {
+            await windowManager.setBounds(_centerRect(size, screen));
+          }
+          await windowManager.show();
+          await windowManager.focus();
+          await windowManager.setOpacity(_managerOpacity);
+        } catch (_) {
+          // 忽略窗口恢复失败。
+        }
+      }
+      managerVisible = true;
     } finally {
       _busy = false;
     }
     notifyListeners();
   }
 
-  Future<void> hide({bool focusAfter = true}) async {
-    if (!visible) return;
+  /// 原生窗口被隐藏（点击关闭按钮）：同步内部状态。
+  void handleWindowHidden() {
+    if (!visible && !managerVisible) return;
     visible = false;
+    managerVisible = false;
+    _syncNative(false);
     notifyListeners();
+  }
+
+  /// 原生鼠标钩子检测到点击了启动台外部。
+  void handleOutsideClick() {
+    if (!visible || _dialogLocks > 0) return;
+    hide();
+  }
+
+  void _syncNative(bool active) {
     if (!Platform.isWindows) return;
-    _restoring = true;
-    try {
-      await windowManager.setAlwaysOnTop(_savedOnTop);
-      await windowManager.setSkipTaskbar(false);
-      await windowManager.setMinimumSize(managerMinSize);
-      if (_wasMaximized) {
-        await windowManager.maximize();
-      } else {
-        final saved = _savedBounds;
-        if (saved != null) {
-          await windowManager.setBounds(saved);
-        }
-      }
-      if (!_wasVisible || _wasMinimized) {
-        await windowManager.hide();
-      } else if (focusAfter) {
-        await windowManager.focus();
-      }
-    } catch (_) {
-      // 忽略恢复窗口时的失败。
-    } finally {
-      _restoring = false;
-    }
+    _native
+        .invokeMethod<void>('setLauncherVisible', active)
+        .catchError((Object _) {});
+  }
+
+  void rememberOpacity(double opacity) {
+    _managerOpacity = opacity;
   }
 
   /// 设置面板里修改尺寸百分比后立即生效。
@@ -161,10 +247,9 @@ class LauncherController extends ChangeNotifier with WindowListener {
 
   @override
   void onWindowBlur() {
-    // 启动台在前台时，点击外部（或切到其他窗口）自动关闭。
+    // 启动台在前台时，点击外部（或切到其他窗口）自动关闭并隐藏到托盘。
     if (!visible || _busy || _restoring || _dialogLocks > 0) return;
-    _hiddenByBlurAt = DateTime.now();
-    hide(focusAfter: false);
+    _hideWindow().then((_) => notifyListeners());
   }
 
   Future<void> _persistSize() async {

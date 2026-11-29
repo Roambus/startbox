@@ -22,6 +22,14 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
 
+  bool start_hidden = false;
+  for (const auto& argument : command_line_arguments) {
+    if (argument == "--background") {
+      start_hidden = true;
+      break;
+    }
+  }
+
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
@@ -30,6 +38,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   if (!window.Create(L"startforge", origin, size)) {
     return EXIT_FAILURE;
   }
+  window.SetStartHidden(start_hidden);
   window.SetQuitOnClose(true);
 
   ::MSG msg;

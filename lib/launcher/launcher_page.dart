@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lpinyin/lpinyin.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../core/ps_runner.dart';
@@ -24,6 +25,7 @@ import 'launcher_controller.dart';
 
 class _LauncherEntry {
   const _LauncherEntry({
+    required this.id,
     required this.name,
     required this.tag,
     required this.launch,
@@ -33,6 +35,7 @@ class _LauncherEntry {
     this.isFolder = false,
   });
 
+  final String id;
   final String name;
   final String tag;
   final String? iconPath;
@@ -60,11 +63,13 @@ class LauncherPage extends StatefulWidget {
 
 class _LauncherPageState extends State<LauncherPage> {
   late final StartMenuService _startMenu = StartMenuService(widget.state);
-  final AppsService _appsService = AppsService();
+  final AppsService _appsService = AppsService.instance;
   final FileSearchService _fileSearch = FileSearchService();
   final WebSearchService _webSearch = WebSearchService();
   final TextEditingController _search = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
+  final ScrollController _scroll = ScrollController();
+  final GlobalKey _allAppsKey = GlobalKey();
 
   StartMenuTree? _tree;
   bool _treeLoading = true;
@@ -120,6 +125,7 @@ class _LauncherPageState extends State<LauncherPage> {
     _searchDebounce?.cancel();
     widget.state.removeListener(_onAppState);
     HardwareKeyboard.instance.removeHandler(_onKey);
+    _scroll.dispose();
     _search.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -195,18 +201,145 @@ class _LauncherPageState extends State<LauncherPage> {
     return null;
   }
 
-  List<_LauncherEntry> get _entries {
+  static const _auxiliaryHints = <String>[
+    '卸载',
+    'uninstall',
+    'readme',
+    '说明',
+    '帮助',
+    'help',
+    '官网',
+    'website',
+  ];
+
+  bool _isAuxiliary(String name) {
+    final lower = name.toLowerCase();
+    return _auxiliaryHints.any(lower.contains);
+  }
+
+  bool _isUninstall(String name) {
+    final lower = name.toLowerCase();
+    return lower.startsWith('卸载') ||
+        lower.contains('uninstall') ||
+        lower.contains('remove ');
+  }
+
+  /// 展开开始菜单节点：文件夹里只有一个应用、或包含卸载项时，直接显示其中的应用。
+  void _collectNodes(List<StartMenuNode> nodes, List<_LauncherEntry> out) {
+    for (final node in nodes) {
+      if (node.isFolder) {
+        final items = node.collectItems();
+        final visible = items.where((item) => !_isAuxiliary(item.name)).toList();
+        final hasUninstall = items.any((item) => _isUninstall(item.name));
+        if (visible.isEmpty) continue;
+        if (visible.length == 1 || hasUninstall) {
+          for (final item in visible) {
+            out.add(_nodeEntry(item));
+          }
+        } else {
+          out.add(_nodeEntry(node));
+        }
+      } else {
+        if (_isAuxiliary(node.name)) continue;
+        out.add(_nodeEntry(node));
+      }
+    }
+  }
+
+  static final Map<String, String> _sortKeyCache = <String, String>{};
+
+  String _sortKey(String name) {
+    return _sortKeyCache.putIfAbsent(name, () {
+      try {
+        final pinyin = PinyinHelper.getShortPinyin(name).toLowerCase();
+        return pinyin.isEmpty ? name.toLowerCase() : pinyin;
+      } catch (_) {
+        return name.toLowerCase();
+      }
+    });
+  }
+
+  List<_LauncherEntry>? _allCache;
+  int _allStamp = -1;
+
+  List<_LauncherEntry> get _allEntries {
     final tree = _tree;
-    if (tree == null) return const [];
-    final node = _folderPath == null ? tree.root : _findFolder(tree.root, _folderPath!);
+    final apps = _apps;
+    final stamp = Object.hash(tree, apps?.length);
+    if (_allCache != null && _allStamp == stamp) return _allCache!;
+    final entries = <_LauncherEntry>[];
+    if (tree != null) {
+      _collectNodes(tree.root.children, entries);
+    }
+    final names = entries.map((e) => e.name.toLowerCase()).toSet();
+    for (final app in apps ?? const <AppCandidate>[]) {
+      if (_isAuxiliary(app.name)) continue;
+      final key = app.name.toLowerCase();
+      if (names.contains(key)) continue;
+      names.add(key);
+      entries.add(_appEntry(app));
+    }
+    entries.sort((a, b) => _sortKey(a.name).compareTo(_sortKey(b.name)));
+    _allCache = entries;
+    _allStamp = stamp;
+    return entries;
+  }
+
+  List<_LauncherEntry>? _pinnedCache;
+  int _pinnedStamp = -1;
+
+  List<_LauncherEntry> get _pinnedEntries {
+    final ids = widget.settings.value.pinnedIds;
+    final all = _allEntries;
+    final stamp = Object.hash(Object.hashAll(ids), _allStamp);
+    if (_pinnedCache != null && _pinnedStamp == stamp) return _pinnedCache!;
+    final byId = <String, _LauncherEntry>{for (final entry in all) entry.id: entry};
+    final entries = <_LauncherEntry>[];
+    for (final id in ids) {
+      final entry = byId[id];
+      if (entry != null && !entry.isFolder) entries.add(entry);
+    }
+    _pinnedCache = entries;
+    _pinnedStamp = stamp;
+    return entries;
+  }
+
+  List<_LauncherEntry> get _folderEntries {
+    final tree = _tree;
+    final path = _folderPath;
+    if (tree == null || path == null) return const [];
+    final node = _findFolder(tree.root, path);
     if (node == null) return const [];
-    final folders = <_LauncherEntry>[
-      for (final child in node.children.where((item) => item.isFolder)) _nodeEntry(child),
-    ];
-    final files = <_LauncherEntry>[
-      for (final child in node.children.where((item) => !item.isFolder)) _nodeEntry(child),
-    ];
-    return [...folders, ...files];
+    final entries = <_LauncherEntry>[];
+    _collectNodes(node.children, entries);
+    entries.sort((a, b) => _sortKey(a.name).compareTo(_sortKey(b.name)));
+    return entries;
+  }
+
+  List<_LauncherEntry> get _entries {
+    if (_folderPath != null) return _folderEntries;
+    return _allEntries;
+  }
+
+  /// 按拼音首字母分组的全部应用。
+  List<MapEntry<String, List<_LauncherEntry>>> get _sections {
+    final groups = <String, List<_LauncherEntry>>{};
+    for (final entry in _allEntries) {
+      final key = _sortKey(entry.name);
+      final first = key.isEmpty ? '#' : key[0].toUpperCase();
+      final letter = RegExp(r'^[A-Z]$').hasMatch(first) ? first : '#';
+      groups.putIfAbsent(letter, () => <_LauncherEntry>[]).add(entry);
+    }
+    final letters = groups.keys.toList()
+      ..sort((a, b) {
+        if (a == '#') return 1;
+        if (b == '#') return -1;
+        return a.compareTo(b);
+      });
+    for (final list in groups.values) {
+      list.sort((a, b) => _sortKey(a.name).compareTo(_sortKey(b.name)));
+    }
+    return [for (final letter in letters) MapEntry(letter, groups[letter]!)];
   }
 
   List<AppCandidate>? _appResultsCache;
@@ -235,6 +368,7 @@ class _LauncherPageState extends State<LauncherPage> {
   _LauncherEntry _nodeEntry(StartMenuNode node) {
     if (node.isFolder) {
       return _LauncherEntry(
+        id: 'sm:${node.path}',
         name: node.name,
         tag: '文件夹',
         node: node,
@@ -244,10 +378,12 @@ class _LauncherPageState extends State<LauncherPage> {
             _folderPath = node.path;
             _selected = 0;
           });
+          _goPage(1);
         },
       );
     }
     return _LauncherEntry(
+      id: 'sm:${node.path}',
       name: node.name,
       tag: node.typeLabel,
       iconPath: node.iconPath,
@@ -258,12 +394,57 @@ class _LauncherPageState extends State<LauncherPage> {
 
   _LauncherEntry _appEntry(AppCandidate app) {
     return _LauncherEntry(
+      id: 'app:${app.id}',
       name: app.name,
       tag: app.kind.label,
       iconPath: app.iconPath,
       app: app,
       launch: () => _startMenu.launchApp(app),
     );
+  }
+
+  void _goPage(int index) {
+    if (index <= 0) {
+      if (_scroll.hasClients) {
+        _scroll.animateTo(
+          0,
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+        );
+      }
+      return;
+    }
+    final target = _allAppsKey.currentContext;
+    if (target != null) {
+      Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+      return;
+    }
+    if (_scroll.hasClients) {
+      _scroll.animateTo(
+        _scroll.position.maxScrollExtent * 0.4,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  Future<void> _togglePin(_LauncherEntry entry) async {
+    if (entry.isFolder) return;
+    final ids = List<String>.from(widget.settings.value.pinnedIds);
+    final pinnedNow = ids.contains(entry.id);
+    if (pinnedNow) {
+      ids.remove(entry.id);
+    } else {
+      ids.add(entry.id);
+    }
+    _pinnedCache = null;
+    await widget.settings.mutate((s) => s.pinnedIds = ids);
+    if (!mounted) return;
+    showAppToast(context, pinnedNow ? '已取消固定' : '已固定到启动台第一页');
   }
 
   Future<void> _launch(_LauncherEntry entry) async {
@@ -420,13 +601,20 @@ class _LauncherPageState extends State<LauncherPage> {
 
   Future<void> _openEntryMenu(_LauncherEntry entry, Offset position) async {
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final pinned = widget.settings.value.pinnedIds.contains(entry.id);
     final items = <PopupMenuEntry<String>>[
       _menuItem('open', Icons.open_in_new_rounded, entry.isFolder ? '打开文件夹' : '打开'),
+      if (!entry.isFolder)
+        _menuItem(
+          pinned ? 'unpin' : 'pin',
+          pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+          pinned ? '从启动台取消固定' : '固定到启动台',
+        ),
       if (entry.node != null && !entry.isFolder)
         _menuItem('reveal', Icons.folder_open_rounded, '打开文件所在位置'),
       if (entry.node != null && entry.isFolder)
         _menuItem('explore', Icons.folder_copy_outlined, '在资源管理器中打开'),
-      if (entry.app != null) _menuItem('pin', Icons.push_pin_outlined, '添加到开始菜单'),
+      if (entry.app != null) _menuItem('add-to-menu', Icons.playlist_add_rounded, '添加到开始菜单'),
       if (entry.node != null) ...[
         const PopupMenuDivider(),
         _menuItem('delete', Icons.delete_outline_rounded, '从开始菜单删除', danger: true),
@@ -451,13 +639,16 @@ class _LauncherPageState extends State<LauncherPage> {
     switch (value) {
       case 'open':
         await _launch(entry);
+      case 'pin':
+      case 'unpin':
+        await _togglePin(entry);
       case 'reveal':
         final path = entry.node?.path;
         if (path != null) await PowerService.revealInExplorer(path);
       case 'explore':
         final path = entry.node?.path;
         if (path != null) await PowerService.openFolder(path);
-      case 'pin':
+      case 'add-to-menu':
         final app = entry.app;
         if (app != null) {
           await _runOp(() => _startMenu.addApps(_currentDir, [app]), '已添加到开始菜单');
@@ -472,7 +663,7 @@ class _LauncherPageState extends State<LauncherPage> {
       case 'new-folder':
         await _newFolder();
       case 'manager':
-        await widget.launcher.hide();
+        await widget.launcher.showManager();
     }
   }
 
@@ -614,11 +805,8 @@ class _LauncherPageState extends State<LauncherPage> {
                   SizedBox(height: _searching ? 14 : 18),
                   if (_searching)
                     Expanded(child: _buildSearchLayout())
-                  else ...[
-                    _buildSectionHeader(),
-                    const SizedBox(height: 10),
-                    Expanded(child: _buildGrid()),
-                  ],
+                  else
+                    Expanded(child: _buildPages()),
                   const SizedBox(height: 6),
                   _buildFooter(),
                 ],
@@ -650,6 +838,8 @@ class _LauncherPageState extends State<LauncherPage> {
     Widget image = Image.file(
       File(path),
       fit: BoxFit.cover,
+      cacheWidth: 1920,
+      gaplessPlayback: true,
       errorBuilder: (_, __, ___) => Container(decoration: gradient),
     );
     if (blur > 0.5) {
@@ -753,77 +943,8 @@ class _LauncherPageState extends State<LauncherPage> {
     );
   }
 
-  Widget _buildSectionHeader() {
-    final tree = _tree;
-    final folders = tree == null
-        ? const <StartMenuNode>[]
-        : tree.root
-            .collectFolders()
-            .where((folder) => folder.path.toLowerCase() != tree.root.path.toLowerCase())
-            .toList();
-    return Row(
-      children: [
-        Text(
-          _folderPath == null ? '已固定' : '文件夹',
-          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: SfColors.text),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: SizedBox(
-            height: 30,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                _chip('全部', null),
-                for (final folder in folders) ...[
-                  const SizedBox(width: 4),
-                  _chip(folder.name, folder.path),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _chip(String label, String? path) {
-    final active = _folderPath == path;
-    return HoverBuilder(
-      builder: (context, hovered) {
-        return MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            onTap: () => setState(() {
-              _folderPath = path;
-              _selected = 0;
-            }),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 110),
-              alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: active
-                    ? SfColors.accent.withOpacity(0.12)
-                    : (hovered ? SfColors.text.withOpacity(0.05) : Colors.transparent),
-                borderRadius: BorderRadius.circular(SfRadius.sm),
-              ),
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                  color: active ? SfColors.accent : SfColors.textDim,
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildGrid() {
+  Widget _buildPages() {
+    if (_folderPath != null) return _buildFolderPage();
     if (_treeLoading && _tree == null) {
       return _centerHint('正在读取开始菜单…', spinner: true);
     }
@@ -833,25 +954,224 @@ class _LauncherPageState extends State<LauncherPage> {
         action: SfButton(label: '重试', icon: Icons.refresh_rounded, onPressed: _loadTree),
       );
     }
-    final entries = _entries;
-    if (entries.isEmpty) {
-      return _centerHint('这里还没有内容，右键可添加文件或文件夹');
+    final sections = _sections;
+    final offsets = <String, int>{};
+    var running = 0;
+    for (final section in sections) {
+      offsets[section.key] = running;
+      running += section.value.length;
     }
-    return GridView.builder(
-      padding: const EdgeInsets.only(right: 4, bottom: 2),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 148,
-        mainAxisExtent: 100,
-        crossAxisSpacing: 6,
-        mainAxisSpacing: 6,
+    return CustomScrollView(
+      controller: _scroll,
+      slivers: [
+        SliverToBoxAdapter(child: _buildPinnedSection()),
+        SliverToBoxAdapter(
+          child: Padding(
+            key: _allAppsKey,
+            padding: const EdgeInsets.only(top: 12, bottom: 2),
+            child: _pageHeader(
+              title: '全部应用',
+              subtitle: '${_allEntries.length} 个应用 · 按拼音字母排序',
+            ),
+          ),
+        ),
+        if (sections.isEmpty)
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: 180,
+              child: _centerHint('没有找到可启动的应用，右键可添加文件或文件夹'),
+            ),
+          )
+        else
+          for (final section in sections) ...[
+            SliverToBoxAdapter(child: _letterHeader(section.key)),
+            SliverPadding(
+              padding: const EdgeInsets.only(right: 24, bottom: 4),
+              sliver: SliverGrid(
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 132,
+                  mainAxisExtent: 104,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
+                ),
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
+                    final entry = section.value[index];
+                    final globalIndex = offsets[section.key]! + index;
+                    return _tile(
+                      entry,
+                      globalIndex == _selected,
+                      onMenu: (position) => _openEntryMenu(entry, position),
+                    );
+                  },
+                  childCount: section.value.length,
+                ),
+              ),
+            ),
+          ],
+        const SliverToBoxAdapter(child: SizedBox(height: 10)),
+      ],
+    );
+  }
+
+  Widget _buildPinnedSection() {
+    final pinned = _pinnedEntries;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _pageHeader(
+          title: '已固定',
+          subtitle: pinned.isEmpty
+              ? '在下面的全部应用里右键或长按即可固定'
+              : '${pinned.length} 个常用应用 · 上滑查看全部应用',
+        ),
+        const SizedBox(height: 8),
+        if (pinned.isEmpty)
+          SizedBox(height: 168, child: _pinnedEmpty())
+        else
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.only(right: 24, bottom: 2),
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 132,
+              mainAxisExtent: 104,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
+            ),
+            itemCount: pinned.length,
+            itemBuilder: (context, index) {
+              final entry = pinned[index];
+              return _tile(entry, false, onMenu: (position) {
+                _openEntryMenu(entry, position);
+              });
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _pinnedEmpty() {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.push_pin_outlined, size: 24, color: SfColors.textFaint),
+          const SizedBox(height: 8),
+          Text('还没有固定任何应用', style: TextStyle(fontSize: 12.5, color: SfColors.textDim)),
+          const SizedBox(height: 4),
+          Text(
+            '在全部应用中右键或长按即可固定到这一页',
+            style: TextStyle(fontSize: 10.5, color: SfColors.textFaint),
+          ),
+          const SizedBox(height: 10),
+          SfButton(
+            label: '浏览全部应用',
+            icon: Icons.apps_rounded,
+            dense: true,
+            onPressed: () => _goPage(1),
+          ),
+        ],
       ),
-      itemCount: entries.length,
-      itemBuilder: (context, index) {
-        final entry = entries[index];
-        return _tile(entry, index == _selected, onMenu: (position) {
-          _openEntryMenu(entry, position);
-        });
-      },
+    );
+  }
+
+  Widget _pageHeader({
+    required String title,
+    required String subtitle,
+    Widget? leading,
+  }) {
+    return Row(
+      children: [
+        if (leading != null) ...[
+          leading,
+          const SizedBox(width: 4),
+        ],
+        Text(
+          title,
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: SfColors.text),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 10.5, color: SfColors.textFaint),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFolderPage() {
+    final entries = _folderEntries;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _pageHeader(
+          title: _folderName(_folderPath!),
+          subtitle: '${entries.length} 个项目',
+          leading: SfIconButton(
+            icon: Icons.arrow_back_rounded,
+            tooltip: '返回全部应用',
+            onPressed: () => setState(() {
+              _folderPath = null;
+              _selected = 0;
+            }),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: entries.isEmpty
+              ? _centerHint('文件夹里没有可显示的项目')
+              : GridView.builder(
+                  padding: const EdgeInsets.only(right: 24, bottom: 4),
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 132,
+                    mainAxisExtent: 104,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  ),
+                  itemCount: entries.length,
+                  itemBuilder: (context, index) {
+                    final entry = entries[index];
+                    return _tile(entry, index == _selected, onMenu: (position) {
+                      _openEntryMenu(entry, position);
+                    });
+                  },
+                ),
+        ),
+        _swipeHint('下滑返回固定应用'),
+      ],
+    );
+  }
+
+  Widget _letterHeader(String letter) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 6, 0, 6),
+      child: Text(
+        letter,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: SfColors.accent,
+        ),
+      ),
+    );
+  }
+
+  Widget _swipeHint(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.unfold_more_rounded, size: 12, color: SfColors.textFaint),
+          const SizedBox(width: 5),
+          Text(text, style: TextStyle(fontSize: 10, color: SfColors.textFaint)),
+        ],
+      ),
     );
   }
 
@@ -867,6 +1187,7 @@ class _LauncherPageState extends State<LauncherPage> {
           child: GestureDetector(
             onTap: () => _launch(entry),
             onSecondaryTapDown: (details) => onMenu(details.globalPosition),
+            onLongPressStart: (details) => onMenu(details.globalPosition),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 100),
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
@@ -893,7 +1214,7 @@ class _LauncherPageState extends State<LauncherPage> {
                       child: Icon(Icons.folder_rounded, size: 20, color: SfColors.folder),
                     )
                   else
-                    AppAvatar(name: entry.name, iconPath: entry.iconPath, size: 32, radius: 8),
+                    AppAvatar(name: entry.name, iconPath: entry.iconPath, size: 34, radius: 8),
                   const SizedBox(height: 8),
                   Text(
                     entry.name,
@@ -1276,11 +1597,14 @@ class _LauncherPageState extends State<LauncherPage> {
   }
 
   Widget _buildFooter() {
-    final status = _searching
-        ? '应用 ${_appResults.length} · 文件 ${_files.length}'
-        : (_folderPath == null
-            ? '开始菜单 · ${_entries.length} 项'
-            : '${_folderName(_folderPath!)} · ${_entries.length} 项');
+    final String status;
+    if (_searching) {
+      status = '应用 ${_appResults.length} · 文件 ${_files.length}';
+    } else if (_folderPath != null) {
+      status = '${_folderName(_folderPath!)} · ${_folderEntries.length} 项';
+    } else {
+      status = '已固定 ${_pinnedEntries.length} 项 · 全部应用 ${_allEntries.length} 项';
+    }
     return Row(
       children: [
         Icon(Icons.widgets_outlined, size: 12, color: SfColors.textFaint),
@@ -1288,7 +1612,7 @@ class _LauncherPageState extends State<LauncherPage> {
         Text(status, style: TextStyle(fontSize: 10, color: SfColors.textFaint)),
         const Spacer(),
         Text(
-          '右键管理 · ↑↓ 选择 · Enter 打开',
+          '右键/长按管理 · ↑↓ 选择 · Enter 打开 · 上滑全部应用',
           style: TextStyle(fontSize: 10, color: SfColors.textFaint),
         ),
         const SizedBox(width: 12),

@@ -34,12 +34,37 @@ class StartMenuService {
 
   final AppState state;
 
-  Future<StartMenuTree> load() async {
+  // 启动台与管理页共享缓存，避免每次显示都重新扫描磁盘。
+  static StartMenuTree? _cachedTree;
+  static int _cachedVersion = -1;
+
+  Future<StartMenuTree> load({bool force = false}) async {
+    if (!force &&
+        _cachedTree != null &&
+        _cachedVersion == state.startMenuVersion) {
+      return _cachedTree!;
+    }
     final result = await PsRunner.instance.run('sm-list.ps1', timeout: const Duration(seconds: 60));
     if (!result.ok) {
       throw AppException(PsRunner.describe(result), code: result.code, detail: result.error);
     }
-    return StartMenuTree.fromJson(result.data);
+    final tree = StartMenuTree.fromJson(result.data);
+    _cachedTree = tree;
+    _cachedVersion = state.startMenuVersion;
+    return tree;
+  }
+
+  /// 修改全局（所有用户）开始菜单需要管理员权限。
+  bool needsElevation(String? path) {
+    if (path == null) return false;
+    final common = state.info?.commonPrograms;
+    if (common == null || common.trim().isEmpty) return false;
+    final target = path.replaceAll('/', '\\').toLowerCase();
+    final root = common
+        .replaceAll('/', '\\')
+        .toLowerCase()
+        .replaceAll(RegExp(r'\\+$'), '');
+    return target == root || target.startsWith('$root\\');
   }
 
   Future<MergeReport> merge() async {
@@ -69,7 +94,7 @@ class StartMenuService {
   }
 
   Future<void> createFolder(String dir, String name) async {
-    await _op('create-folder', {'dir': dir, 'name': name});
+    await _op('create-folder', {'dir': dir, 'name': name}, elevate: needsElevation(dir));
   }
 
   Future<void> createShortcut({
@@ -87,7 +112,7 @@ class StartMenuService {
       'arguments': arguments,
       'workingDir': workingDir,
       'aumid': aumid,
-    });
+    }, elevate: needsElevation(dir));
   }
 
   Future<AddAppsResult> addApps(String dir, List<AppCandidate> apps) async {
@@ -107,6 +132,7 @@ class StartMenuService {
         ],
       },
       timeout: const Duration(seconds: 120),
+      elevate: needsElevation(dir),
     );
     if (!result.ok) {
       throw AppException(PsRunner.describe(result), code: result.code, detail: result.error);
@@ -133,15 +159,19 @@ class StartMenuService {
   }
 
   Future<void> rename(String path, String newName) async {
-    await _op('rename', {'path': path, 'name': newName});
+    await _op('rename', {'path': path, 'name': newName}, elevate: needsElevation(path));
   }
 
   Future<void> move(String path, String destDir) async {
-    await _op('move', {'path': path, 'dir': destDir});
+    await _op(
+      'move',
+      {'path': path, 'dir': destDir},
+      elevate: needsElevation(path) || needsElevation(destDir),
+    );
   }
 
   Future<void> delete(String path) async {
-    await _op('delete', {'path': path});
+    await _op('delete', {'path': path}, elevate: needsElevation(path));
   }
 
   Future<void> open(String path) async {
@@ -195,12 +225,20 @@ class StartMenuService {
 
   /// 把任意文件复制到开始菜单目录（用于在启动台/管理页添加文件）。
   Future<void> importFile(String source, String destinationDir) async {
-    await _op('import-file', {'source': source, 'dir': destinationDir});
+    await _op(
+      'import-file',
+      {'source': source, 'dir': destinationDir},
+      elevate: needsElevation(destinationDir),
+    );
   }
 
   /// 把整个文件夹复制到开始菜单目录。
   Future<void> importFolder(String source, String destinationDir) async {
-    await _op('import-folder', {'source': source, 'dir': destinationDir});
+    await _op(
+      'import-folder',
+      {'source': source, 'dir': destinationDir},
+      elevate: needsElevation(destinationDir),
+    );
   }
 
   Future<String?> pickFolder() async {
@@ -211,16 +249,19 @@ class StartMenuService {
     return _clean(result.data['path']);
   }
 
-  Future<void> _op(String action, Map<String, dynamic> payload) async {
+  Future<void> _op(String action, Map<String, dynamic> payload, {bool elevate = false}) async {
     final result = await PsRunner.instance.run(
       'sm-ops.ps1',
       payload: {'action': action, ...payload},
       timeout: const Duration(seconds: 90),
+      elevate: elevate,
     );
     if (!result.ok) {
       throw AppException(PsRunner.describe(result), code: result.code, detail: result.error);
     }
     if (action != 'open' && action != 'launch') {
+      _cachedTree = null;
+      _cachedVersion = -1;
       state.notifyStartMenuChanged();
     }
   }

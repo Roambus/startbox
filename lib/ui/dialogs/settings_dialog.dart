@@ -3,7 +3,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../core/ps_runner.dart';
+import '../../launcher/launcher_bridge.dart';
 import '../../launcher/launcher_controller.dart';
+import '../../services/autostart_service.dart';
 import '../../services/power_service.dart';
 import '../../services/start_menu_service.dart';
 import '../../settings/app_settings.dart';
@@ -46,6 +48,8 @@ class SettingsDialog extends StatefulWidget {
 class _SettingsDialogState extends State<SettingsDialog> {
   AppSettings get _value => widget.settings.value;
   Size? _screen;
+  bool? _autostart;
+  bool _autostartBusy = false;
 
   @override
   void initState() {
@@ -53,6 +57,9 @@ class _SettingsDialogState extends State<SettingsDialog> {
     widget.settings.addListener(_onChanged);
     widget.launcher.screenSize().then((size) {
       if (mounted && size != null) setState(() => _screen = size);
+    }).catchError((_) {});
+    AutostartService.isEnabled().then((enabled) {
+      if (mounted) setState(() => _autostart = enabled);
     }).catchError((_) {});
   }
 
@@ -78,6 +85,26 @@ class _SettingsDialogState extends State<SettingsDialog> {
         error is AppException ? error.message : error.toString(),
         error: true,
       );
+    }
+  }
+
+  Future<void> _toggleAutostart() async {
+    if (_autostartBusy) return;
+    final target = !(_autostart ?? _value.startWithWindows);
+    setState(() => _autostartBusy = true);
+    try {
+      await AutostartService.setEnabled(target);
+      await widget.settings.mutate((s) => s.startWithWindows = target);
+      if (mounted) setState(() => _autostart = target);
+    } catch (error) {
+      if (!mounted) return;
+      showAppToast(
+        context,
+        '计划任务设置失败，请以管理员身份运行后再试：$error',
+        error: true,
+      );
+    } finally {
+      if (mounted) setState(() => _autostartBusy = false);
     }
   }
 
@@ -233,6 +260,33 @@ class _SettingsDialogState extends State<SettingsDialog> {
           ),
           const SizedBox(height: 10),
           _sectionLabel('系统'),
+          _row(
+            title: '开机启动（计划任务）',
+            description: '使用计划任务在登录时静默以管理员身份启动；关闭窗口后程序继续驻留托盘，Win 键钩子保持生效。',
+            control: SfButton(
+              label: (_autostart ?? _value.startWithWindows) ? '已开启' : '已关闭',
+              icon: (_autostart ?? _value.startWithWindows)
+                  ? Icons.check_circle_outline_rounded
+                  : Icons.power_settings_new_rounded,
+              dense: true,
+              kind: (_autostart ?? _value.startWithWindows)
+                  ? SfButtonKind.primary
+                  : SfButtonKind.secondary,
+              busy: _autostartBusy,
+              onPressed: _toggleAutostart,
+            ),
+          ),
+          _row(
+            title: '驻留与退出',
+            description: '程序常驻托盘，点击托盘图标即可打开管理器；「退出 StartForge」才会真正结束进程。',
+            control: const SfButton(
+              label: '退出',
+              icon: Icons.logout_rounded,
+              dense: true,
+              kind: SfButtonKind.danger,
+              onPressed: LauncherBridge.quit,
+            ),
+          ),
           _row(
             title: '系统设置',
             description: '打开 Windows 11 的「设置」应用（ms-settings:）。',
