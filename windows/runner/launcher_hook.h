@@ -17,7 +17,10 @@ class LauncherHook {
   void Uninstall();
 
   // 启动台是否在前台：用于检测「点击启动台外部」。
-  void SetLauncherVisible(bool visible) { launcher_visible_ = visible; }
+  void SetLauncherVisible(bool visible) {
+    launcher_visible_ = visible;
+    if (visible) start_pending_ = false;
+  }
 
  private:
   LauncherHook() = default;
@@ -54,6 +57,8 @@ class LauncherHook {
   RECT start_rect_ = {};
   bool start_rect_ready_ = false;
   bool refresh_started_ = false;
+  bool start_down_ = false;     // 开始按钮按下已被吞掉，抬起也要一起吞掉
+  bool start_pending_ = false;  // 已请求切换启动台，但还没看到它出现
 };
 
 // 发送给宿主窗口，请求切换启动台。

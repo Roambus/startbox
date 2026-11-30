@@ -251,6 +251,22 @@ class AppAvatar extends StatelessWidget {
   final double size;
   final double? radius;
 
+  /// 图标文件存在性缓存，避免每次 build 都做一次同步 IO。
+  static final Map<String, bool> _existsCache = <String, bool>{};
+
+  static bool _exists(String path) {
+    final cached = _existsCache[path];
+    if (cached != null) return cached;
+    bool exists;
+    try {
+      exists = File(path).existsSync();
+    } catch (_) {
+      exists = false;
+    }
+    _existsCache[path] = exists;
+    return exists;
+  }
+
   @override
   Widget build(BuildContext context) {
     final corner = radius ?? size * 0.28;
@@ -258,7 +274,7 @@ class AppAvatar extends StatelessWidget {
     Widget? image;
     if (path != null && path.isNotEmpty) {
       final file = File(path);
-      if (file.existsSync()) {
+      if (_exists(path)) {
         image = ClipRRect(
           borderRadius: BorderRadius.circular(corner),
           child: Image.file(

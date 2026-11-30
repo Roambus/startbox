@@ -450,7 +450,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
   }
 }
 
-/// 取色盘：常用的深浅背景色，选中后应用到启动台与管理器的背景。
+/// 取色盘：任意颜色（HSV 色板 + 色相条 + 十六进制输入）。
 class _ColorPickerDialog extends StatefulWidget {
   const _ColorPickerDialog({this.initial});
 
@@ -461,43 +461,65 @@ class _ColorPickerDialog extends StatefulWidget {
 }
 
 class _ColorPickerDialogState extends State<_ColorPickerDialog> {
-  static const _presets = <Color>[
-    Color(0xFF0D1219),
-    Color(0xFF14181E),
-    Color(0xFF1B2430),
-    Color(0xFF16202B),
-    Color(0xFF1B2A33),
-    Color(0xFF14251F),
-    Color(0xFF2B1E3A),
-    Color(0xFF2A1E1E),
-    Color(0xFF2E2416),
-    Color(0xFF101B2D),
-    Color(0xFF202020),
-    Color(0xFF1C1C1C),
-    Color(0xFFF3F3F3),
-    Color(0xFFFFFFFF),
-    Color(0xFFF7F7F7),
-    Color(0xFFEFF3F8),
-    Color(0xFFE8EEF6),
-    Color(0xFFEDE7F6),
-    Color(0xFFFDF2E3),
-    Color(0xFFE7F6EC),
-  ];
-
-  Color? _selected;
+  late HSVColor _hsv;
+  late final TextEditingController _hex;
 
   @override
   void initState() {
     super.initState();
-    _selected = widget.initial;
+    _hsv = HSVColor.fromColor(widget.initial ?? SfColors.bg);
+    _hex = TextEditingController(text: _text(_hsv.toColor()));
+  }
+
+  @override
+  void dispose() {
+    _hex.dispose();
+    super.dispose();
+  }
+
+  static String _text(Color color) {
+    final rgb = color.value & 0xFFFFFF;
+    return '#${rgb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
+  }
+
+  void _syncHex() {
+    final text = _text(_hsv.toColor());
+    if (_hex.text.toUpperCase() != text) {
+      _hex.text = text;
+    }
+  }
+
+  void _pickSv(Offset local, Size size) {
+    setState(() {
+      _hsv = _hsv
+          .withSaturation((local.dx / size.width).clamp(0.0, 1.0))
+          .withValue((1 - local.dy / size.height).clamp(0.0, 1.0));
+      _syncHex();
+    });
+  }
+
+  void _pickHue(Offset local, Size size) {
+    setState(() {
+      _hsv = _hsv.withHue((local.dx / size.width).clamp(0.0, 1.0) * 360);
+      _syncHex();
+    });
+  }
+
+  void _applyHex(String value) {
+    final cleaned = value.replaceAll('#', '').trim();
+    if (cleaned.length != 6) return;
+    final parsed = int.tryParse(cleaned, radix: 16);
+    if (parsed == null) return;
+    setState(() => _hsv = HSVColor.fromColor(Color(0xFF000000 | parsed)));
   }
 
   @override
   Widget build(BuildContext context) {
+    final color = _hsv.toColor();
     return SfDialog(
-      width: 396,
+      width: 420,
       title: '取色盘',
-      subtitle: '选择应用背景色，图标底色会与之一致',
+      subtitle: '拖动色板选择任意颜色，也可以直接输入十六进制色值',
       icon: Icons.palette_outlined,
       actions: [
         SfButton(
@@ -508,31 +530,169 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
         SfButton(
           label: '应用',
           kind: SfButtonKind.primary,
-          onPressed: _selected == null ? null : () => Navigator.of(context).pop(_selected),
+          onPressed: () => Navigator.of(context).pop(color),
         ),
       ],
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final color in _presets)
-            GestureDetector(
-              onTap: () => setState(() => _selected = color),
-              child: Container(
-                width: 36,
-                height: 36,
+          SizedBox(
+            height: 170,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final size = constraints.biggest;
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onPanDown: (details) => _pickSv(details.localPosition, size),
+                  onPanUpdate: (details) => _pickSv(details.localPosition, size),
+                  child: Stack(
+                    children: [
+                      Positioned.fill(child: CustomPaint(painter: _SvPainter(_hsv.hue))),
+                      Positioned(
+                        left: (_hsv.saturation * size.width - 7).clamp(0.0, size.width - 14),
+                        top: ((1 - _hsv.value) * size.height - 7).clamp(0.0, size.height - 14),
+                        child: _thumb(color, 14),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 16,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final size = constraints.biggest;
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onPanDown: (details) => _pickHue(details.localPosition, size),
+                  onPanUpdate: (details) => _pickHue(details.localPosition, size),
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            gradient: const LinearGradient(
+                              colors: [
+                                Color(0xFFFF0000),
+                                Color(0xFFFFFF00),
+                                Color(0xFF00FF00),
+                                Color(0xFF00FFFF),
+                                Color(0xFF0000FF),
+                                Color(0xFFFF00FF),
+                                Color(0xFFFF0000),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: ((_hsv.hue / 360) * size.width - 6).clamp(0.0, size.width - 12),
+                        top: 0,
+                        child: Container(
+                          width: 12,
+                          height: 16,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: SfColors.border),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
                   color: color,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: _selected?.value == color.value ? SfColors.accent : SfColors.border,
-                    width: _selected?.value == color.value ? 2 : 1,
+                  border: Border.all(color: SfColors.border),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _hex,
+                  onChanged: _applyHex,
+                  onSubmitted: _applyHex,
+                  style: TextStyle(fontSize: 12, color: SfColors.text),
+                  decoration: const InputDecoration(
+                    labelText: '十六进制',
+                    hintText: '#1B2A33',
+                    isDense: true,
                   ),
                 ),
               ),
-            ),
+            ],
+          ),
         ],
       ),
     );
   }
+
+  Widget _thumb(Color color, double size) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 2),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withOpacity(0.35), blurRadius: 4),
+        ],
+      ),
+    );
+  }
+}
+
+/// HSV 色板：横向为饱和度，纵向为明度，底色为当前色相。
+class _SvPainter extends CustomPainter {
+  _SvPainter(this.hue);
+
+  final double hue;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.save();
+    canvas.clipRRect(
+      RRect.fromRectAndRadius(rect, const Radius.circular(10)),
+    );
+    canvas.drawRect(
+      rect,
+      Paint()..color = HSVColor.fromAHSV(1, hue, 1, 1).toColor(),
+    );
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Colors.white, Color(0x00FFFFFF)],
+        ).createShader(rect),
+    );
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x00000000), Colors.black],
+        ).createShader(rect),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_SvPainter oldDelegate) => oldDelegate.hue != hue;
 }

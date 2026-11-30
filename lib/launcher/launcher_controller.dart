@@ -94,30 +94,14 @@ class LauncherController extends ChangeNotifier with WindowListener {
 
   /// 显示启动台（缩放并置顶，不在任务栏显示）。
   Future<void> show() async {
-    if (visible || _busy) return;
+    if (_busy) return;
     _busy = true;
     _managerWasVisible = managerVisible;
     try {
       if (Platform.isWindows) {
         try {
-          if (managerVisible) {
-            _managerBounds = await windowManager.getBounds();
-            // 先隐藏管理器，避免把它自己截进毛玻璃背景。
-            await windowManager.hide();
-            await Future<void>.delayed(const Duration(milliseconds: 70));
-          }
-          if (await windowManager.isMinimized()) {
-            await windowManager.restore();
-          }
-          final screen = await screenSize() ?? const Size(1280, 800);
-          final size = await _targetSize();
-          await windowManager.setMinimumSize(launcherMinSize);
-          await windowManager.setBounds(_centerRect(size, screen));
-          backdropPath = await _captureBackdrop();
-          await windowManager.setAlwaysOnTop(true);
-          await windowManager.setSkipTaskbar(true);
-          await windowManager.show();
-          await windowManager.focus();
+          // 窗口操作超时也必须继续展示，避免一次卡住后再也打不开启动台。
+          await _applyLauncherWindow().timeout(const Duration(seconds: 3));
         } catch (_) {
           // 窗口操作失败不应阻断启动台展示。
         }
@@ -130,6 +114,27 @@ class LauncherController extends ChangeNotifier with WindowListener {
     _syncNative(true);
     await syncBlur();
     notifyListeners();
+  }
+
+  Future<void> _applyLauncherWindow() async {
+    if (managerVisible) {
+      _managerBounds = await windowManager.getBounds();
+      // 先隐藏管理器，避免把它自己截进毛玻璃背景。
+      await windowManager.hide();
+      await Future<void>.delayed(const Duration(milliseconds: 70));
+    }
+    if (await windowManager.isMinimized()) {
+      await windowManager.restore();
+    }
+    final screen = await screenSize() ?? const Size(1280, 800);
+    final size = await _targetSize();
+    await windowManager.setMinimumSize(launcherMinSize);
+    await windowManager.setBounds(_centerRect(size, screen));
+    backdropPath = await _captureBackdrop();
+    await windowManager.setAlwaysOnTop(true);
+    await windowManager.setSkipTaskbar(true);
+    await windowManager.show();
+    await windowManager.focus();
   }
 
   /// 关闭启动台：如果是从管理器打开的就回到管理器，否则直接隐藏到托盘。

@@ -840,7 +840,10 @@ class _LauncherPageState extends State<LauncherPage> {
       backgroundColor: SfColors.bg,
       body: Stack(
         children: [
-          Positioned.fill(child: _buildBackground()),
+          // 背景层单独做 RepaintBoundary，避免每次打字/悬停都重新模糊整屏。
+          Positioned.fill(
+            child: RepaintBoundary(child: _buildBackground()),
+          ),
           Positioned.fill(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(22, 18, 14, 12),
@@ -887,7 +890,9 @@ class _LauncherPageState extends State<LauncherPage> {
       Widget shot = Image.file(
         File(shotPath),
         fit: BoxFit.cover,
-        cacheWidth: 1600,
+        cacheWidth: 1200,
+        // 模糊底图不参与平滑渐变，降低缓冲开销。
+        filterQuality: FilterQuality.low,
         gaplessPlayback: true,
         errorBuilder: (_, __, ___) => const SizedBox.shrink(),
       );

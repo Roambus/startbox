@@ -281,19 +281,33 @@ LRESULT CALLBACK LauncherHook::KeyboardProc(int code, WPARAM wparam,
 LRESULT CALLBACK LauncherHook::MouseProc(int code, WPARAM wparam,
                                          LPARAM lparam) {
   LauncherHook& self = Instance();
-  if (code == HC_ACTION && wparam == WM_LBUTTONDOWN && self.host_ != nullptr) {
+  if (code == HC_ACTION && self.host_ != nullptr) {
     const auto* info = reinterpret_cast<MSLLHOOKSTRUCT*>(lparam);
     const POINT pt = info->pt;
-    RECT start = {};
-    if (self.StartButtonRect(&start) && pt.x >= start.left && pt.x < start.right &&
-        pt.y >= start.top && pt.y < start.bottom) {
-      // 吞掉任务栏「开始」按钮的点击，原生开始菜单根本不会弹出，
-      // 同时记一次时间戳，避免随后的前台事件再切换一遍。
-      self.last_combo_ = GetTickCount64();
-      self.Trigger(2);
+    if (wparam == WM_LBUTTONDOWN) {
+      RECT start = {};
+      if (self.StartButtonRect(&start) && pt.x >= start.left &&
+          pt.x < start.right && pt.y >= start.top && pt.y < start.bottom) {
+        if (self.start_pending_ && !self.launcher_visible_) {
+          // 上一次切换后启动台没出现，这次放行，至少保证原生开始菜单可用。
+          self.start_pending_ = false;
+          return CallNextHookEx(self.mouse_hook_, code, wparam, lparam);
+        }
+        // 按下与抬起都吞掉：任务栏不会激活开始菜单，改为切换启动台。
+        self.start_pending_ = true;
+        self.start_down_ = true;
+        self.last_combo_ = GetTickCount64();
+        self.Trigger(2);
+        return 1;
+      }
+    } else if (self.start_down_ &&
+               (wparam == WM_LBUTTONUP || wparam == WM_LBUTTONDBLCLK)) {
+      if (wparam == WM_LBUTTONUP) {
+        self.start_down_ = false;
+      }
       return 1;
     }
-    if (self.launcher_visible_) {
+    if (self.launcher_visible_ && wparam == WM_LBUTTONDOWN) {
       RECT rect = {};
       if (GetWindowRect(self.host_, &rect)) {
         const bool inside = pt.x >= rect.left && pt.x < rect.right &&
