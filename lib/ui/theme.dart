@@ -51,6 +51,31 @@ class SfPalette {
   final Color info;
 
   bool get isDark => brightness == Brightness.dark;
+
+  SfPalette copyWith({Color? bg, Color? bgDeep}) => SfPalette(
+        brightness: brightness,
+        bg: bg ?? this.bg,
+        bgDeep: bgDeep ?? this.bgDeep,
+        surface: surface,
+        surfaceHigh: surfaceHigh,
+        surfaceHover: surfaceHover,
+        control: control,
+        controlHover: controlHover,
+        accent: accent,
+        accentHover: accentHover,
+        accentSoft: accentSoft,
+        onAccent: onAccent,
+        accent2: accent2,
+        text: text,
+        textDim: textDim,
+        textFaint: textFaint,
+        border: border,
+        borderSoft: borderSoft,
+        success: success,
+        warning: warning,
+        danger: danger,
+        info: info,
+      );
 }
 
 /// Windows 11 深色默认值：
@@ -117,8 +142,18 @@ class SfColors {
   static SfPalette get palette => _palette;
   static bool get isDark => _palette.isDark;
 
-  static void apply(Brightness brightness) {
-    _palette = brightness == Brightness.dark ? sfDarkPalette : sfLightPalette;
+  static void apply(Brightness brightness, {Color? bg}) {
+    if (bg == null) {
+      _palette = brightness == Brightness.dark ? sfDarkPalette : sfLightPalette;
+      return;
+    }
+    // 自定义背景色时，按背景明暗选择配色，保证文字与图标始终可读。
+    final dark = bg.computeLuminance() < 0.45;
+    final base = dark ? sfDarkPalette : sfLightPalette;
+    _palette = base.copyWith(
+      bg: bg,
+      bgDeep: Color.lerp(bg, Colors.black, 0.10)!,
+    );
   }
 
   static Color get bg => _palette.bg;
@@ -154,9 +189,10 @@ class SfRadius {
 }
 
 ThemeData buildSfTheme(Brightness brightness) {
-  final p = brightness == Brightness.dark ? sfDarkPalette : sfLightPalette;
+  // 使用当前生效的调色板（可能带有自定义背景色）。
+  final p = SfColors.palette;
   final base = ThemeData(
-    brightness: brightness,
+    brightness: p.brightness,
     useMaterial3: false,
     fontFamily: 'Segoe UI Variable Text',
     fontFamilyFallback: const <String>[
@@ -175,7 +211,7 @@ ThemeData buildSfTheme(Brightness brightness) {
 
   return base.copyWith(
     colorScheme: ColorScheme(
-      brightness: brightness,
+      brightness: p.brightness,
       primary: p.accent,
       onPrimary: p.onAccent,
       secondary: p.accent2,

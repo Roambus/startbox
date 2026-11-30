@@ -866,70 +866,73 @@ class _LauncherPageState extends State<LauncherPage> {
   }
 
   Widget _buildBackground() {
-    final path = widget.settings.value.backgroundPath;
+    final settings = widget.settings.value;
+    final path = settings.backgroundPath;
     final hasImage = path != null && File(path).existsSync();
-    final blur = widget.settings.value.backgroundBlur;
+    final blur = settings.backgroundBlur;
+    final opacity = settings.launcherOpacity.clamp(0.0, 1.0);
     final gradient = BoxDecoration(
       gradient: LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: SfColors.isDark
-            ? const [Color(0xFF232323), Color(0xFF1E1E1E)]
-            : const [Color(0xFFF7F7F7), Color(0xFFEDEDED)],
+        colors: [SfColors.bg, SfColors.bgDeep],
       ),
       border: Border.all(color: SfColors.borderSoft),
     );
-    if (!hasImage) {
-      // 没有自定义背景图时，用显示前截取的桌面画面做毛玻璃底图。
-      final backdrop = widget.launcher.backdropPath;
-      if (blur > 0.5 && backdrop != null && File(backdrop).existsSync()) {
-        Widget shot = Image.file(
-          File(backdrop),
-          fit: BoxFit.cover,
-          cacheWidth: 1600,
-          gaplessPlayback: true,
-          errorBuilder: (_, __, ___) => Container(decoration: gradient),
-        );
+
+    // 桌面画面：模糊/半透明时作为窗口背景（只在背景层生效，不影响文字与图标）。
+    Widget backdrop = const SizedBox.shrink();
+    final shotPath = widget.launcher.backdropPath;
+    if (shotPath != null && File(shotPath).existsSync()) {
+      Widget shot = Image.file(
+        File(shotPath),
+        fit: BoxFit.cover,
+        cacheWidth: 1600,
+        gaplessPlayback: true,
+        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+      );
+      if (blur > 0.5) {
         shot = ImageFiltered(
           imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
           child: Transform.scale(scale: 1.06, child: shot),
         );
-        return ClipRect(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              shot,
-              Container(
-                color: SfColors.bg.withOpacity(SfColors.isDark ? 0.58 : 0.52),
-              ),
-            ],
-          ),
-        );
       }
-      return Container(decoration: gradient);
+      backdrop = shot;
     }
 
-    Widget image = Image.file(
-      File(path),
-      fit: BoxFit.cover,
-      cacheWidth: 1920,
-      gaplessPlayback: true,
-      errorBuilder: (_, __, ___) => Container(decoration: gradient),
-    );
-    if (blur > 0.5) {
-      image = ImageFiltered(
-        imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-        child: Transform.scale(scale: 1.08, child: image),
+    Widget surface;
+    if (hasImage) {
+      Widget image = Image.file(
+        File(path),
+        fit: BoxFit.cover,
+        cacheWidth: 1920,
+        gaplessPlayback: true,
+        errorBuilder: (_, __, ___) => Container(decoration: gradient),
       );
+      if (blur > 0.5) {
+        image = ImageFiltered(
+          imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+          child: Transform.scale(scale: 1.08, child: image),
+        );
+      }
+      surface = Stack(
+        fit: StackFit.expand,
+        children: [
+          Opacity(opacity: settings.backgroundOpacity, child: image),
+          Container(color: SfColors.bg.withOpacity(SfColors.isDark ? 0.55 : 0.65)),
+        ],
+      );
+    } else {
+      surface = Container(decoration: gradient);
     }
+
     return ClipRect(
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Opacity(opacity: widget.settings.value.backgroundOpacity, child: image),
-          Container(
-            color: SfColors.bg.withOpacity(SfColors.isDark ? 0.55 : 0.65),
-          ),
+          Container(color: SfColors.bg),
+          backdrop,
+          Opacity(opacity: opacity, child: surface),
         ],
       ),
     );
@@ -1338,6 +1341,16 @@ class _LauncherPageState extends State<LauncherPage> {
         ),
         Divider(color: SfColors.borderSoft),
         const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: SfButton(
+            label: '用浏览器搜索「${_query.trim()}」',
+            icon: Icons.open_in_browser_rounded,
+            dense: true,
+            onPressed: () => PowerService.openUrl(bingSearchUri(_query.trim()).toString()),
+          ),
+        ),
+        const SizedBox(height: 8),
         _searchHeader(
           '文件',
           _filesLoading
@@ -1366,16 +1379,6 @@ class _LauncherPageState extends State<LauncherPage> {
                             );
                           },
                         ))),
-        ),
-        const SizedBox(height: 6),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: SfButton(
-            label: '用浏览器搜索「$_query」',
-            icon: Icons.open_in_browser_rounded,
-            dense: true,
-            onPressed: () => PowerService.openUrl(bingSearchUri(_query).toString()),
-          ),
         ),
       ],
     );

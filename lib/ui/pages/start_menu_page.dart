@@ -26,7 +26,6 @@ class StartMenuPage extends StatefulWidget {
 class _StartMenuPageState extends State<StartMenuPage> {
   final TextEditingController _search = TextEditingController();
   final Set<String> _expanded = <String>{};
-  final GlobalKey _listKey = GlobalKey();
 
   StartMenuTree? _tree;
   bool _loading = true;
@@ -35,8 +34,6 @@ class _StartMenuPageState extends State<StartMenuPage> {
   String? _error;
   String _query = '';
   int _seenVersion = -1;
-  StartMenuNode? _dragging;
-  String? _dropTargetPath;
 
   @override
   void initState() {
@@ -442,7 +439,6 @@ class _StartMenuPageState extends State<StartMenuPage> {
     }
 
     return Container(
-      key: _listKey,
       decoration: BoxDecoration(
         color: SfColors.surface,
         borderRadius: BorderRadius.circular(SfRadius.lg),
@@ -468,61 +464,34 @@ class _StartMenuPageState extends State<StartMenuPage> {
   }
 
   Widget _buildListHeader() {
-    final dropActive = _dragging != null && _dropTargetPath == '__root__';
-    return DragTarget<StartMenuNode>(
-      onWillAcceptWithDetails: (details) => _dragging != null,
-      onMove: (_) {
-        if (_dropTargetPath != '__root__') setState(() => _dropTargetPath = '__root__');
-      },
-      onLeave: (_) {
-        if (_dropTargetPath == '__root__') setState(() => _dropTargetPath = null);
-      },
-      onAcceptWithDetails: (details) {
-        setState(() => _dropTargetPath = null);
-        _moveTo(details.data, _rootPath);
-      },
-      builder: (context, candidate, rejected) {
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: dropActive ? SfColors.accent.withOpacity(0.1) : Colors.transparent,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(
+        children: [
+          Icon(Icons.folder_special_outlined, size: 14, color: SfColors.accent),
+          const SizedBox(width: 7),
+          Text(
+            '开始菜单（用户 + 全局）',
+            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: SfColors.text),
           ),
-          child: Row(
-            children: [
-              Icon(Icons.folder_special_outlined, size: 14, color: SfColors.accent),
-              const SizedBox(width: 7),
-              Text(
-                '开始菜单（用户 + 全局）',
-                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: SfColors.text),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  _rootPath,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 9.5, color: SfColors.textFaint),
-                ),
-              ),
-              if (dropActive)
-                Text(
-                  '松开即可移动到根目录',
-                  style: TextStyle(fontSize: 9.5, color: SfColors.accent),
-                ),
-            ],
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _rootPath,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 9.5, color: SfColors.textFaint),
+            ),
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 
   Widget _buildRow(StartMenuRow row) {
     final node = row.node;
     final expanded = _expanded.contains(node.path);
-
-    Widget content = HoverBuilder(
+    return HoverBuilder(
       builder: (context, hovered) {
         return Container(
           margin: EdgeInsets.only(left: 10.0 + row.depth * 18, right: 10, top: 2, bottom: 2),
@@ -603,52 +572,15 @@ class _StartMenuPageState extends State<StartMenuPage> {
                 const SizedBox(width: 8),
                 SfBadge(text: node.typeLabel, color: SfColors.textFaint, dense: true),
               ],
-              PopupMenuButton<String>(
-                tooltip: '更多操作',
-                color: SfColors.surfaceHigh,
-                offset: const Offset(0, 26),
-                itemBuilder: (context) => [
-                  PopupMenuItem<String>(
-                    value: 'open',
-                    height: 34,
-                    child: _menuRow(Icons.open_in_new_rounded, '打开'),
+              MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (details) => _openRowMenu(node, details.globalPosition),
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Icon(Icons.more_horiz_rounded, size: 15, color: SfColors.textDim),
                   ),
-                  PopupMenuItem<String>(
-                    value: 'rename',
-                    height: 34,
-                    child: _menuRow(Icons.drive_file_rename_outline_rounded, '重命名'),
-                  ),
-                  PopupMenuItem<String>(
-                    value: 'move',
-                    height: 34,
-                    child: _menuRow(Icons.drive_file_move_rounded, '移动到…'),
-                  ),
-                  const PopupMenuDivider(),
-                  PopupMenuItem<String>(
-                    value: 'delete',
-                    height: 34,
-                    child: _menuRow(Icons.delete_outline_rounded, '删除', color: SfColors.danger),
-                  ),
-                ],
-                onSelected: (value) {
-                  switch (value) {
-                    case 'open':
-                      if (node.isFolder) {
-                        _toggleFolder(node);
-                      } else {
-                        _openNode(node);
-                      }
-                    case 'rename':
-                      _rename(node);
-                    case 'move':
-                      _move(node);
-                    case 'delete':
-                      _delete(node);
-                  }
-                },
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Icon(Icons.more_horiz_rounded, size: 15, color: SfColors.textDim),
                 ),
               ),
             ],
@@ -656,62 +588,56 @@ class _StartMenuPageState extends State<StartMenuPage> {
         );
       },
     );
+  }
 
-    if (node.isFolder) {
-      content = DragTarget<StartMenuNode>(
-        onWillAcceptWithDetails: (details) {
-          final data = details.data;
-          if (data.path.toLowerCase() == node.path.toLowerCase()) return false;
-          if (data.isFolder && node.path.toLowerCase().startsWith('${data.path.toLowerCase()}\\')) {
-            return false;
-          }
-          return true;
-        },
-        onMove: (_) {
-          if (_dropTargetPath != node.path) setState(() => _dropTargetPath = node.path);
-        },
-        onLeave: (_) {
-          if (_dropTargetPath == node.path) setState(() => _dropTargetPath = null);
-        },
-        onAcceptWithDetails: (details) {
-          setState(() => _dropTargetPath = null);
-          _moveTo(details.data, node.path);
-        },
-        builder: (context, candidate, rejected) {
-          final active = _dropTargetPath == node.path;
-          return AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            decoration: BoxDecoration(
-              color: active ? SfColors.accent.withOpacity(0.12) : Colors.transparent,
-              borderRadius: BorderRadius.circular(SfRadius.sm),
-              border: Border.all(
-                color: active ? SfColors.accent.withOpacity(0.45) : Colors.transparent,
-              ),
-            ),
-            child: content,
-          );
-        },
-      );
-    }
-
-    return Draggable<StartMenuNode>(
-      data: node,
-      dragAnchorStrategy: pointerDragAnchorStrategy,
-      onDragStarted: () => setState(() {
-        _dragging = node;
-        _dropTargetPath = null;
-      }),
-      onDragEnd: (_) => setState(() {
-        _dragging = null;
-        _dropTargetPath = null;
-      }),
-      feedback: _DragFeedback(node: node),
-      childWhenDragging: Opacity(opacity: 0.3, child: content),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.basic,
-        child: content,
+  Future<void> _openRowMenu(StartMenuNode node, Offset position) async {
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final value = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromPoints(position, position),
+        Offset.zero & overlay.size,
       ),
+      color: SfColors.surfaceHigh,
+      items: [
+        PopupMenuItem<String>(
+          value: 'open',
+          height: 34,
+          child: _menuRow(Icons.open_in_new_rounded, node.isFolder ? '展开/收起' : '打开'),
+        ),
+        PopupMenuItem<String>(
+          value: 'rename',
+          height: 34,
+          child: _menuRow(Icons.drive_file_rename_outline_rounded, '重命名'),
+        ),
+        PopupMenuItem<String>(
+          value: 'move',
+          height: 34,
+          child: _menuRow(Icons.drive_file_move_rounded, '移动到…'),
+        ),
+        const PopupMenuDivider(),
+        PopupMenuItem<String>(
+          value: 'delete',
+          height: 34,
+          child: _menuRow(Icons.delete_outline_rounded, '删除', color: SfColors.danger),
+        ),
+      ],
     );
+    if (value == null || !mounted) return;
+    switch (value) {
+      case 'open':
+        if (node.isFolder) {
+          _toggleFolder(node);
+        } else {
+          await _openNode(node);
+        }
+      case 'rename':
+        await _rename(node);
+      case 'move':
+        await _move(node);
+      case 'delete':
+        await _delete(node);
+    }
   }
 
   Widget _menuRow(IconData icon, String label, {Color? color}) {
@@ -739,7 +665,7 @@ class _StartMenuPageState extends State<StartMenuPage> {
         const Spacer(),
         if (_query.trim().isEmpty)
           Text(
-            '拖拽项目可移动 · 点击文件夹展开',
+            '点击行尾「更多」管理 · 点击文件夹展开',
             style: TextStyle(fontSize: 10, color: SfColors.textFaint),
           ),
       ],
@@ -770,40 +696,3 @@ class _StartMenuPageState extends State<StartMenuPage> {
   }
 }
 
-class _DragFeedback extends StatelessWidget {
-  const _DragFeedback({required this.node});
-
-  final StartMenuNode node;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: SfColors.surfaceHigh,
-          borderRadius: BorderRadius.circular(9),
-          border: Border.all(color: SfColors.accent.withOpacity(0.5)),
-          boxShadow: [
-            BoxShadow(color: Colors.black.withOpacity(0.4), blurRadius: 18, offset: const Offset(0, 6)),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (node.isFolder)
-              Icon(Icons.folder_rounded, size: 16, color: SfColors.warning)
-            else
-              AppAvatar(name: node.name, iconPath: node.iconPath, size: 20),
-            const SizedBox(width: 8),
-            Text(
-              node.name,
-              style: TextStyle(fontSize: 11.5, color: SfColors.text),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

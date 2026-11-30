@@ -36,7 +36,6 @@ class LauncherController extends ChangeNotifier with WindowListener {
   String? backdropPath;
 
   Rect? _managerBounds;
-  double _managerOpacity = 1;
 
   static const managerMinSize = Size(1120, 720);
   static const managerDefaultSize = Size(1320, 860);
@@ -146,11 +145,10 @@ class LauncherController extends ChangeNotifier with WindowListener {
     }
   }
 
-  /// 没有自定义背景图但开启了模糊时，截取桌面作为毛玻璃底图。
+  /// 启动台背景需要毛玻璃或半透明时，截取桌面作为底图。
   Future<String?> _captureBackdrop() async {
-    final custom = settings.value.backgroundPath;
-    final hasImage = custom != null && custom.isNotEmpty && File(custom).existsSync();
-    if (hasImage || settings.value.backgroundBlur < 0.5) return null;
+    final opacity = settings.value.launcherOpacity;
+    if (settings.value.backgroundBlur < 0.5 && opacity >= 0.995) return null;
     try {
       final captured = await _native.invokeMethod<String>('captureBackdrop');
       if (captured != null && captured.isNotEmpty && File(captured).existsSync()) {
@@ -219,7 +217,6 @@ class LauncherController extends ChangeNotifier with WindowListener {
           }
           await windowManager.show();
           await windowManager.focus();
-          await windowManager.setOpacity(_managerOpacity);
         } catch (_) {
           // 忽略窗口恢复失败。
         }
@@ -263,10 +260,6 @@ class LauncherController extends ChangeNotifier with WindowListener {
     } catch (_) {
       // 旧系统不支持时忽略。
     }
-  }
-
-  void rememberOpacity(double opacity) {
-    _managerOpacity = opacity;
   }
 
   /// 设置面板里修改尺寸百分比后立即生效。

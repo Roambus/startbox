@@ -50,7 +50,6 @@ Future<void> main(List<String> args) async {
   }
 
   final launcher = LauncherController(settings: settings);
-  launcher.rememberOpacity(settings.value.windowOpacity);
   LauncherBridge.install(launcher);
 
   // 先按设置/系统解析一次调色板，避免窗口出现时底色闪烁。
@@ -59,7 +58,11 @@ Future<void> main(List<String> args) async {
       : (settings.value.themeMode == SfThemeMode.dark ||
           WidgetsBinding.instance.platformDispatcher.platformBrightness ==
               Brightness.dark);
-  SfColors.apply(initialDark ? Brightness.dark : Brightness.light);
+  final initialBg = settings.value.backgroundColor;
+  SfColors.apply(
+    initialDark ? Brightness.dark : Brightness.light,
+    bg: initialBg == null ? null : Color(initialBg),
+  );
 
   if (Platform.isWindows) {
     final options = WindowOptions(
@@ -77,7 +80,6 @@ Future<void> main(List<String> args) async {
       }
       await windowManager.show();
       await windowManager.focus();
-      await windowManager.setOpacity(settings.value.windowOpacity);
     });
     if (!startHidden) launcher.managerVisible = true;
   }

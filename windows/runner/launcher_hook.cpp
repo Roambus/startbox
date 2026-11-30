@@ -1,8 +1,12 @@
 #include "launcher_hook.h"
 
+#include <oleauto.h>
+#include <uiautomation.h>
+
 #include <string.h>
 
 #include <string>
+#include <thread>
 
 namespace {
 
@@ -68,6 +72,55 @@ void HideStartMenuWindows() {
   EnumWindows(HideStartMenuProc, reinterpret_cast<LPARAM>(&hidden));
 }
 
+// 通过 UI Automation 找到任务栏上的「开始」按钮位置。
+// Win11 的任务栏是 XAML 实现，没有可枚举的子窗口，只能走 UIA。
+bool FindStartButtonRect(RECT* out) {
+  static const CLSID kAutomationClsid = {
+      0xff48dba4, 0x60ef, 0x4201, {0xaa, 0x87, 0x54, 0x10, 0x3e, 0xef, 0x59, 0x4e}};
+  static const IID kAutomationIid = {
+      0x30cbe57d, 0xd9d0, 0x452a, {0xab, 0x13, 0x7a, 0xc5, 0xac, 0x48, 0x25, 0xee}};
+  IUIAutomation* automation = nullptr;
+  if (FAILED(CoCreateInstance(kAutomationClsid, nullptr, CLSCTX_INPROC_SERVER,
+                              kAutomationIid,
+                              reinterpret_cast<void**>(&automation))) ||
+      automation == nullptr) {
+    return false;
+  }
+
+  bool ok = false;
+  HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr);
+  IUIAutomationElement* root = nullptr;
+  if (tray != nullptr &&
+      SUCCEEDED(automation->ElementFromHandle(tray, &root)) && root != nullptr) {
+    VARIANT value;
+    VariantInit(&value);
+    value.vt = VT_BSTR;
+    value.bstrVal = SysAllocString(L"StartButton");
+    IUIAutomationCondition* condition = nullptr;
+    if (value.bstrVal != nullptr &&
+        SUCCEEDED(automation->CreatePropertyCondition(
+            UIA_AutomationIdPropertyId, value, &condition)) &&
+        condition != nullptr) {
+      IUIAutomationElement* button = nullptr;
+      if (SUCCEEDED(root->FindFirst(TreeScope_Descendants, condition, &button)) &&
+          button != nullptr) {
+        RECT rect = {};
+        if (SUCCEEDED(button->get_CurrentBoundingRectangle(&rect)) &&
+            rect.right > rect.left && rect.bottom > rect.top) {
+          *out = rect;
+          ok = true;
+        }
+        button->Release();
+      }
+      condition->Release();
+    }
+    VariantClear(&value);
+    root->Release();
+  }
+  automation->Release();
+  return ok;
+}
+
 }  // namespace
 
 LauncherHook& LauncherHook::Instance() {
@@ -96,6 +149,35 @@ void LauncherHook::Install(HWND host) {
         EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, WinEventProc,
         0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
   }
+  if (!refresh_started_) {
+    refresh_started_ = true;
+    std::thread(RefreshStartButtonThread).detach();
+  }
+}
+
+void LauncherHook::RefreshStartButtonThread() {
+  if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
+    return;
+  }
+  LauncherHook& self = Instance();
+  while (true) {
+    RECT rect = {};
+    if (FindStartButtonRect(&rect)) {
+      std::lock_guard<std::mutex> lock(self.start_rect_mutex_);
+      self.start_rect_ = rect;
+      self.start_rect_ready_ = true;
+    }
+    Sleep(4000);
+  }
+}
+
+bool LauncherHook::StartButtonRect(RECT* rect) {
+  std::lock_guard<std::mutex> lock(start_rect_mutex_);
+  if (!start_rect_ready_) {
+    return false;
+  }
+  *rect = start_rect_;
+  return true;
 }
 
 void LauncherHook::Uninstall() {
@@ -199,16 +281,26 @@ LRESULT CALLBACK LauncherHook::KeyboardProc(int code, WPARAM wparam,
 LRESULT CALLBACK LauncherHook::MouseProc(int code, WPARAM wparam,
                                          LPARAM lparam) {
   LauncherHook& self = Instance();
-  if (code == HC_ACTION && self.launcher_visible_ && self.host_ != nullptr &&
-      wparam == WM_LBUTTONDOWN) {
+  if (code == HC_ACTION && wparam == WM_LBUTTONDOWN && self.host_ != nullptr) {
     const auto* info = reinterpret_cast<MSLLHOOKSTRUCT*>(lparam);
-    RECT rect = {};
-    if (GetWindowRect(self.host_, &rect)) {
-      const POINT pt = info->pt;
-      const bool inside = pt.x >= rect.left && pt.x < rect.right &&
-                          pt.y >= rect.top && pt.y < rect.bottom;
-      if (!inside) {
-        PostMessageW(self.host_, kLauncherOutsideMessage, 0, 0);
+    const POINT pt = info->pt;
+    RECT start = {};
+    if (self.StartButtonRect(&start) && pt.x >= start.left && pt.x < start.right &&
+        pt.y >= start.top && pt.y < start.bottom) {
+      // 吞掉任务栏「开始」按钮的点击，原生开始菜单根本不会弹出，
+      // 同时记一次时间戳，避免随后的前台事件再切换一遍。
+      self.last_combo_ = GetTickCount64();
+      self.Trigger(2);
+      return 1;
+    }
+    if (self.launcher_visible_) {
+      RECT rect = {};
+      if (GetWindowRect(self.host_, &rect)) {
+        const bool inside = pt.x >= rect.left && pt.x < rect.right &&
+                            pt.y >= rect.top && pt.y < rect.bottom;
+        if (!inside) {
+          PostMessageW(self.host_, kLauncherOutsideMessage, 0, 0);
+        }
       }
     }
   }

@@ -277,10 +277,17 @@ class AppAvatar extends StatelessWidget {
     }
 
     // 扫不到图标时留空，不使用字母占位。
+    // 图标底色与应用背景色一致，避免出现不同颜色的方块。
     return SizedBox(
       width: size,
       height: size,
-      child: image,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: SfColors.bg,
+          borderRadius: BorderRadius.circular(corner),
+        ),
+        child: image,
+      ),
     );
   }
 }

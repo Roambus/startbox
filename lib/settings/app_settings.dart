@@ -24,7 +24,10 @@ enum SfThemeMode {
 /// 持久化的应用设置，保存在 %APPDATA%\\StartForge\\settings.json。
 class AppSettings {
   SfThemeMode themeMode;
-  double windowOpacity;
+  /// 启动台背景的不透明度（只作用于背景层，文字与图标始终不透明）。
+  double launcherOpacity;
+  /// 自定义应用背景色（ARGB），null 表示跟随主题。
+  int? backgroundColor;
   /// 启动台尺寸按主屏幕可见区域的比例保存（0.30 - 0.90 / 0.40 - 0.95）。
   double launcherWidthPercent;
   double launcherHeightPercent;
@@ -38,7 +41,8 @@ class AppSettings {
 
   AppSettings({
     this.themeMode = SfThemeMode.system,
-    this.windowOpacity = 1,
+    this.launcherOpacity = 1,
+    this.backgroundColor,
     this.launcherWidthPercent = 0.47,
     this.launcherHeightPercent = 0.6,
     this.backgroundPath,
@@ -65,7 +69,8 @@ class AppSettings {
     }
     return AppSettings(
       themeMode: SfThemeMode.parse(json['themeMode']),
-      windowOpacity: number(json['windowOpacity'], 1).clamp(0.3, 1),
+      launcherOpacity: number(json['launcherOpacity'], 1).clamp(0.3, 1),
+      backgroundColor: _color(json['backgroundColor']),
       launcherWidthPercent: number(json['launcherWidthPercent'], 0.47).clamp(0.3, 0.9),
       launcherHeightPercent: number(json['launcherHeightPercent'], 0.6).clamp(0.4, 0.95),
       backgroundPath: (path == null || path.trim().isEmpty) ? null : path,
@@ -76,9 +81,16 @@ class AppSettings {
     );
   }
 
+  static int? _color(Object? value) {
+    final parsed = value is num ? value.toInt() : int.tryParse(value?.toString() ?? '');
+    if (parsed == null || parsed < 0 || parsed > 0xFFFFFFFF) return null;
+    return parsed;
+  }
+
   Map<String, dynamic> toJson() => {
         'themeMode': themeMode.name,
-        'windowOpacity': windowOpacity,
+        'launcherOpacity': launcherOpacity,
+        'backgroundColor': backgroundColor,
         'launcherWidthPercent': launcherWidthPercent,
         'launcherHeightPercent': launcherHeightPercent,
         'backgroundPath': backgroundPath,
@@ -99,7 +111,8 @@ class AppSettings {
 
   AppSettings copy() => AppSettings(
         themeMode: themeMode,
-        windowOpacity: windowOpacity,
+        launcherOpacity: launcherOpacity,
+        backgroundColor: backgroundColor,
         launcherWidthPercent: launcherWidthPercent,
         launcherHeightPercent: launcherHeightPercent,
         backgroundPath: backgroundPath,

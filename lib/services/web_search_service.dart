@@ -9,7 +9,13 @@ class WebHit {
   final String snippet;
 }
 
+/// 在默认浏览器中打开的搜索结果页。
 Uri bingSearchUri(String query) => Uri.parse(
+      'https://www.bing.com/search?q=${Uri.encodeQueryComponent(query)}',
+    );
+
+/// Bing 的 RSS 输出，用于取回结构化结果。
+Uri bingRssUri(String query) => Uri.parse(
       'https://www.bing.com/search?q=${Uri.encodeQueryComponent(query)}&format=rss&count=8',
     );
 
@@ -19,7 +25,7 @@ class WebSearchService {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
       final request = await client
-          .getUrl(bingSearchUri(query))
+          .getUrl(bingRssUri(query))
           .timeout(const Duration(seconds: 8));
       request.headers.set(
         'User-Agent',

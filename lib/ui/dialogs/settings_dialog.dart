@@ -88,6 +88,19 @@ class _SettingsDialogState extends State<SettingsDialog> {
     }
   }
 
+  Future<void> _pickColor() async {
+    final current = _value.backgroundColor;
+    final picked = await showDialog<Color>(
+      context: context,
+      barrierColor: Colors.black.withOpacity(0.45),
+      builder: (dialogContext) => _ColorPickerDialog(
+        initial: current == null ? null : Color(current),
+      ),
+    );
+    if (picked == null) return;
+    await widget.settings.mutate((s) => s.backgroundColor = picked.value);
+  }
+
   Future<void> _toggleAutostart() async {
     if (_autostartBusy) return;
     final target = !(_autostart ?? _value.startWithWindows);
@@ -154,25 +167,64 @@ class _SettingsDialogState extends State<SettingsDialog> {
           ),
           const SizedBox(height: 6),
           _row(
-            title: '窗口不透明度',
-            description: '让整个窗口呈现半透明效果，透过窗口可以看到下面的画面。',
+            title: '背景颜色',
+            description: _value.backgroundColor == null
+                ? '跟随主题的默认背景色。图标底色会与背景色保持一致。'
+                : '已自定义背景色（#${_value.backgroundColor!.toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}），图标底色与之相同。',
+            control: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: _value.backgroundColor == null
+                        ? SfColors.bg
+                        : Color(_value.backgroundColor!),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: SfColors.border),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                SfButton(
+                  label: '取色盘',
+                  icon: Icons.palette_outlined,
+                  dense: true,
+                  onPressed: _pickColor,
+                ),
+                if (_value.backgroundColor != null) ...[
+                  const SizedBox(width: 6),
+                  SfButton(
+                    label: '默认',
+                    dense: true,
+                    kind: SfButtonKind.ghost,
+                    onPressed: () => widget.settings.mutate((s) => s.backgroundColor = null),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          _row(
+            title: '启动台不透明度',
+            description: '只让启动台背景变半透明，文字与图标保持不透明；管理器始终不透明。',
             control: SizedBox(
               width: 190,
               child: Row(
                 children: [
                   Expanded(
                     child: Slider(
-                      value: _value.windowOpacity,
+                      value: _value.launcherOpacity,
                       min: 0.3,
                       max: 1,
                       onChanged: (next) =>
-                          widget.settings.mutate((s) => s.windowOpacity = next),
+                          widget.settings.mutate((s) => s.launcherOpacity = next),
                     ),
                   ),
                   SizedBox(
                     width: 40,
                     child: Text(
-                      '${(_value.windowOpacity * 100).round()}%',
+                      '${(_value.launcherOpacity * 100).round()}%',
                       textAlign: TextAlign.right,
                       style: TextStyle(fontSize: 11, color: SfColors.textDim),
                     ),
@@ -392,6 +444,93 @@ class _SettingsDialogState extends State<SettingsDialog> {
               style: TextStyle(fontSize: 11, color: SfColors.textDim),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 取色盘：常用的深浅背景色，选中后应用到启动台与管理器的背景。
+class _ColorPickerDialog extends StatefulWidget {
+  const _ColorPickerDialog({this.initial});
+
+  final Color? initial;
+
+  @override
+  State<_ColorPickerDialog> createState() => _ColorPickerDialogState();
+}
+
+class _ColorPickerDialogState extends State<_ColorPickerDialog> {
+  static const _presets = <Color>[
+    Color(0xFF0D1219),
+    Color(0xFF14181E),
+    Color(0xFF1B2430),
+    Color(0xFF16202B),
+    Color(0xFF1B2A33),
+    Color(0xFF14251F),
+    Color(0xFF2B1E3A),
+    Color(0xFF2A1E1E),
+    Color(0xFF2E2416),
+    Color(0xFF101B2D),
+    Color(0xFF202020),
+    Color(0xFF1C1C1C),
+    Color(0xFFF3F3F3),
+    Color(0xFFFFFFFF),
+    Color(0xFFF7F7F7),
+    Color(0xFFEFF3F8),
+    Color(0xFFE8EEF6),
+    Color(0xFFEDE7F6),
+    Color(0xFFFDF2E3),
+    Color(0xFFE7F6EC),
+  ];
+
+  Color? _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = widget.initial;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SfDialog(
+      width: 396,
+      title: '取色盘',
+      subtitle: '选择应用背景色，图标底色会与之一致',
+      icon: Icons.palette_outlined,
+      actions: [
+        SfButton(
+          label: '取消',
+          kind: SfButtonKind.secondary,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        SfButton(
+          label: '应用',
+          kind: SfButtonKind.primary,
+          onPressed: _selected == null ? null : () => Navigator.of(context).pop(_selected),
+        ),
+      ],
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final color in _presets)
+            GestureDetector(
+              onTap: () => setState(() => _selected = color),
+              child: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: _selected?.value == color.value ? SfColors.accent : SfColors.border,
+                    width: _selected?.value == color.value ? 2 : 1,
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

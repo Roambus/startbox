@@ -3,6 +3,8 @@
 
 #include <windows.h>
 
+#include <mutex>
+
 // 安装全局钩子，拦截 Windows 键（单独按下，不带组合键）与原生开始菜单，
 // 改为唤起 StartForge 自制启动台。
 class LauncherHook {
@@ -29,6 +31,11 @@ class LauncherHook {
                                     LONG id_object, LONG id_child,
                                     DWORD event_thread, DWORD event_time);
 
+  // 开始按钮位置由后台线程通过 UI Automation 定时刷新，
+  // 鼠标钩子据此吞掉点击，原生开始菜单就不会弹出来。
+  static void RefreshStartButtonThread();
+  bool StartButtonRect(RECT* rect);
+
   // source: 1 = Win 键，2 = 点击开始按钮/原生开始菜单
   void Trigger(int source);
 
@@ -43,6 +50,10 @@ class LauncherHook {
   WORD win_vk_ = VK_LWIN;      // 当前按下的 Win 键
   ULONGLONG last_trigger_ = 0;
   ULONGLONG last_combo_ = 0;   // 最近一次 Win 组合键，避免误伤 Win+X 等系统菜单
+  std::mutex start_rect_mutex_;
+  RECT start_rect_ = {};
+  bool start_rect_ready_ = false;
+  bool refresh_started_ = false;
 };
 
 // 发送给宿主窗口，请求切换启动台。

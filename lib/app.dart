@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:window_manager/window_manager.dart';
 
 import 'launcher/launcher_controller.dart';
 import 'launcher/launcher_page.dart';
@@ -62,8 +61,6 @@ class _StartForgeAppState extends State<StartForgeApp> with WidgetsBindingObserv
 
   void _onSettingsChanged() {
     if (Platform.isWindows) {
-      windowManager.setOpacity(widget.settings.value.windowOpacity).catchError((_) {});
-      widget.launcher.rememberOpacity(widget.settings.value.windowOpacity);
       widget.launcher.syncBlur();
     }
     if (mounted) setState(() {});
@@ -93,7 +90,11 @@ class _StartForgeAppState extends State<StartForgeApp> with WidgetsBindingObserv
 
   @override
   Widget build(BuildContext context) {
-    SfColors.apply(_resolvedBrightness());
+    final bg = widget.settings.value.backgroundColor;
+    SfColors.apply(
+      _resolvedBrightness(),
+      bg: bg == null ? null : Color(bg),
+    );
     _syncNativeTheme();
     return AnimatedBuilder(
       animation: widget.launcher,
