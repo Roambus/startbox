@@ -32,6 +32,19 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
+  // 单实例：已有实例在运行时，只唤醒它的主界面并退出，避免启动台/托盘出现多份。
+  HANDLE instance_mutex =
+      ::CreateMutexW(nullptr, TRUE, L"Local\\StartForge-SingleInstance");
+  if (instance_mutex != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
+    HWND existing = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", nullptr);
+    if (existing != nullptr) {
+      ::PostMessageW(existing, WM_APP + 0x54, 0, 0);
+      ::SetForegroundWindow(existing);
+    }
+    ::CloseHandle(instance_mutex);
+    return EXIT_SUCCESS;
+  }
+
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);

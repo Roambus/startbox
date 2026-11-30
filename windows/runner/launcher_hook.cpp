@@ -90,6 +90,12 @@ void LauncherHook::Install(HWND host) {
         EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, nullptr, WinEventProc, 0, 0,
         WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
   }
+  if (!foreground_hook_) {
+    // 点击任务栏「开始」按钮不会产生按键事件，只能靠前台窗口变化来识别。
+    foreground_hook_ = SetWinEventHook(
+        EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, WinEventProc,
+        0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+  }
 }
 
 void LauncherHook::Uninstall() {
@@ -109,6 +115,10 @@ void LauncherHook::Uninstall() {
   if (winevent_hook_) {
     UnhookWinEvent(winevent_hook_);
     winevent_hook_ = nullptr;
+  }
+  if (foreground_hook_) {
+    UnhookWinEvent(foreground_hook_);
+    foreground_hook_ = nullptr;
   }
   host_ = nullptr;
   launcher_visible_ = false;
@@ -210,7 +220,26 @@ void CALLBACK LauncherHook::WinEventProc(HWINEVENTHOOK /*hook*/, DWORD event,
                                          LONG /*id_child*/,
                                          DWORD /*event_thread*/,
                                          DWORD /*event_time*/) {
-  if (event != EVENT_OBJECT_SHOW || hwnd == nullptr) {
+  if (hwnd == nullptr) {
+    return;
+  }
+  LauncherHook& self = Instance();
+
+  if (event == EVENT_SYSTEM_FOREGROUND) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (pid == 0 || !IsStartMenuProcess(pid)) {
+      return;
+    }
+    // 点击开始按钮/搜索框时，原生菜单会成为前台窗口；立即隐藏并唤起启动台。
+    SuppressStartMenu(hwnd);
+    if (GetTickCount64() - self.last_combo_ >= 600) {
+      self.Trigger(2);
+    }
+    return;
+  }
+
+  if (event != EVENT_OBJECT_SHOW) {
     return;
   }
   if (GetAncestor(hwnd, GA_ROOT) != hwnd) {
@@ -221,11 +250,6 @@ void CALLBACK LauncherHook::WinEventProc(HWINEVENTHOOK /*hook*/, DWORD event,
   if (pid == 0 || !IsStartMenuProcess(pid)) {
     return;
   }
-  LauncherHook& self = Instance();
-  // 刚用过 Win+X 等组合键时，系统可能在同一个宿主里弹出菜单，不要拦截。
-  if (GetTickCount64() - self.last_combo_ < 600) {
-    return;
-  }
-  self.Trigger(2);
+  // 只负责熄灭已经闪出来的原生菜单，唤起由前台事件统一处理，避免重复切换。
   SuppressStartMenu(hwnd);
 }

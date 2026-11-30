@@ -20,8 +20,24 @@ class PowerService {
 
   static Future<void> openFolder(String path) => _run('explorer.exe', [path]);
 
-  static Future<void> revealInExplorer(String path) =>
-      _run('explorer.exe', ['/select,', path]);
+  /// 打开所在位置。进程以管理员运行时 `explorer /select` 常被系统忽略，
+  /// 这里直接打开父目录，保证任何权限下都有可见反馈。
+  static Future<void> revealInExplorer(String path) async {
+    try {
+      final type = FileSystemEntity.typeSync(path);
+      if (type == FileSystemEntityType.directory) {
+        await _run('explorer.exe', [Directory(path).parent.path]);
+      } else {
+        await _run('explorer.exe', [File(path).parent.path]);
+      }
+    } catch (_) {
+      // 路径异常时忽略。
+    }
+  }
+
+  /// 打开「所有应用」虚拟目录（UWP 等没有实体路径的应用）。
+  static Future<void> openAppsFolder() =>
+      _run('explorer.exe', ['shell:AppsFolder']);
 
   static Future<void> lock() => _run('rundll32.exe', ['user32.dll,LockWorkStation']);
 

@@ -7,6 +7,8 @@ class StartMenuNode {
   final String? target;
   final String? arguments;
   final String? iconPath;
+  /// null/ user = 当前用户菜单；common = 所有用户（全局）菜单。
+  final String? scope;
   final List<StartMenuNode> children;
 
   const StartMenuNode({
@@ -16,8 +18,11 @@ class StartMenuNode {
     this.target,
     this.arguments,
     this.iconPath,
+    this.scope,
     this.children = const [],
   });
+
+  bool get isCommon => scope == 'common';
 
   String get extension {
     final index = name.lastIndexOf('.');
@@ -58,6 +63,7 @@ class StartMenuNode {
       target: _stringOrNull(json['target']),
       arguments: _stringOrNull(json['arguments']),
       iconPath: _stringOrNull(json['iconPath']),
+      scope: _stringOrNull(json['scope']),
       children: list,
     );
   }

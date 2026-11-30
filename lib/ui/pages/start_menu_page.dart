@@ -303,7 +303,7 @@ class _StartMenuPageState extends State<StartMenuPage> {
               PageHeader(
                 title: '开始菜单',
                 subtitle: tree == null
-                    ? '正在读取用户开始菜单…'
+                    ? '正在读取开始菜单…'
                     : '统一管理 · ${tree.folderCount} 个文件夹 · ${tree.itemCount} 个快捷方式',
                 actions: [
                   SfSearchField(
@@ -494,7 +494,7 @@ class _StartMenuPageState extends State<StartMenuPage> {
               Icon(Icons.folder_special_outlined, size: 14, color: SfColors.accent),
               const SizedBox(width: 7),
               Text(
-                '用户开始菜单',
+                '开始菜单（用户 + 全局）',
                 style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: SfColors.text),
               ),
               const SizedBox(width: 8),
@@ -565,14 +565,24 @@ class _StartMenuPageState extends State<StartMenuPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      node.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: SfColors.text,
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            node.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: SfColors.text,
+                            ),
+                          ),
+                        ),
+                        if (node.isCommon) ...[
+                          const SizedBox(width: 6),
+                          SfBadge(text: '全局', color: SfColors.info, dense: true),
+                        ],
+                      ],
                     ),
                     if (node.isFolder)
                       Text(

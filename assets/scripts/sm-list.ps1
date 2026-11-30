@@ -82,6 +82,14 @@ function Resolve-Shortcut {
     return $result
 }
 
+function Set-NodeScope {
+    param($Node, [string]$Scope)
+    $Node['scope'] = $Scope
+    foreach ($child in $Node['children']) {
+        Set-NodeScope -Node $child -Scope $Scope
+    }
+}
+
 function New-Node {
     param([System.IO.FileSystemInfo]$Item, [int]$Depth = 0)
 
@@ -108,6 +116,7 @@ function New-Node {
             target    = $null
             arguments = $null
             iconPath  = $null
+            scope     = $null
             children  = $children.ToArray()
         }
     }
@@ -147,6 +156,7 @@ function New-Node {
         target    = $target
         arguments = $arguments
         iconPath  = $icon
+        scope     = $null
         children  = @()
     }
 }
@@ -186,11 +196,24 @@ try {
                 if ($child.Name -ieq 'desktop.ini') { continue }
                 if ($child.Attributes -band [IO.FileAttributes]::System) { continue }
                 $node = New-Node -Item $child
+                Set-NodeScope -Node $node -Scope 'common'
                 $key = ([string]$node.name).ToLowerInvariant()
                 $existing = $byName[$key]
                 if ($null -ne $existing -and $existing['isFolder'] -and $node['isFolder']) {
-                    # 同名文件夹（例如 Startup）：合并内容而不是重复显示。
-                    $existing['children'] = @($existing['children']) + @($node['children'])
+                    # 同名文件夹（例如 Startup）：合并内容并去重，避免重复显示。
+                    $known = @{}
+                    foreach ($sub in $existing['children']) {
+                        $known[([string]$sub.name).ToLowerInvariant()] = $true
+                    }
+                    $extra = @()
+                    foreach ($sub in $node['children']) {
+                        $subKey = ([string]$sub.name).ToLowerInvariant()
+                        if (-not $known.ContainsKey($subKey)) {
+                            $known[$subKey] = $true
+                            $extra += $sub
+                        }
+                    }
+                    $existing['children'] = @($existing['children']) + $extra
                 }
                 elseif ($null -ne $existing) {
                     continue

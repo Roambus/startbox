@@ -65,7 +65,7 @@ class AppSettings {
     }
     return AppSettings(
       themeMode: SfThemeMode.parse(json['themeMode']),
-      windowOpacity: number(json['windowOpacity'], 1).clamp(0.5, 1),
+      windowOpacity: number(json['windowOpacity'], 1).clamp(0.3, 1),
       launcherWidthPercent: number(json['launcherWidthPercent'], 0.47).clamp(0.3, 0.9),
       launcherHeightPercent: number(json['launcherHeightPercent'], 0.6).clamp(0.4, 0.95),
       backgroundPath: (path == null || path.trim().isEmpty) ? null : path,

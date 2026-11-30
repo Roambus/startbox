@@ -8,6 +8,64 @@ $ProgressPreference = 'SilentlyContinue'
 
 try { Add-Type -AssemblyName System.Drawing -ErrorAction SilentlyContinue } catch { }
 
+# 通过 IShellItemImageFactory 获取 256px 大图标，比 ExtractAssociatedIcon 清晰得多，
+# 也支持 shell:AppsFolder 这类虚拟路径（UWP 应用）。
+try {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+
+public static class SfIconExtractor {
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SIZE { public int cx; public int cy; }
+
+    [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"),
+     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IShellItemImageFactory {
+        [PreserveSig] int GetImage(SIZE size, int flags, out IntPtr phbm);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern int SHCreateItemFromParsingName(
+        string pszPath, IntPtr pbc, ref Guid riid,
+        [MarshalAs(UnmanagedType.Interface)] out object ppv);
+
+    [DllImport("gdi32.dll")]
+    static extern bool DeleteObject(IntPtr hObject);
+
+    public static bool Save(string parseName, string dest, int size) {
+        object item = null;
+        IntPtr hbitmap = IntPtr.Zero;
+        try {
+            var iid = new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b");
+            if (SHCreateItemFromParsingName(parseName, IntPtr.Zero, ref iid, out item) != 0 || item == null) {
+                return false;
+            }
+            var factory = (IShellItemImageFactory)item;
+            // 0x01 BIGGERSIZEOK | 0x04 ICONONLY
+            if (factory.GetImage(new SIZE { cx = size, cy = size }, 0x05, out hbitmap) != 0 || hbitmap == IntPtr.Zero) {
+                return false;
+            }
+            using (var bitmap = Image.FromHbitmap(hbitmap)) {
+                bitmap.Save(dest, ImageFormat.Png);
+            }
+            return true;
+        }
+        catch {
+            return false;
+        }
+        finally {
+            if (hbitmap != IntPtr.Zero) { DeleteObject(hbitmap); }
+            if (item != null && Marshal.IsComObject(item)) { Marshal.ReleaseComObject(item); }
+        }
+    }
+}
+'@ -ReferencedAssemblies System.Drawing -ErrorAction Stop
+}
+catch { }
+
 function Write-Result {
     param($Data)
     $json = $Data | ConvertTo-Json -Depth 10 -Compress
@@ -39,10 +97,11 @@ function Get-CachedPng {
         $path = $Source.Trim().Trim('"')
         if ($path -match '^(.+?),\s*-?\d+$') { $path = $Matches[1] }
         $path = [Environment]::ExpandEnvironmentVariables($path.Trim())
-        if (-not (Test-Path -LiteralPath $path)) { return $null }
+        $isShell = $path.StartsWith('shell:', [StringComparison]::OrdinalIgnoreCase)
+        if (-not $isShell -and -not (Test-Path -LiteralPath $path)) { return $null }
 
-        $hash = Get-ShaShort ($path.ToLowerInvariant())
-        if ($path.ToLowerInvariant().EndsWith('.png')) {
+        $hash = Get-ShaShort ('v2|' + $path.ToLowerInvariant())
+        if (-not $isShell -and $path.ToLowerInvariant().EndsWith('.png')) {
             $copy = Join-Path $iconCache ($hash + '.png')
             if (-not (Test-Path -LiteralPath $copy)) {
                 try { Copy-Item -LiteralPath $path -Destination $copy -Force -ErrorAction Stop } catch { return $path }
@@ -53,6 +112,14 @@ function Get-CachedPng {
 
         $dest = Join-Path $iconCache ($hash + '.png')
         if (Test-Path -LiteralPath $dest) { return $dest }
+
+        # 优先取 256px 大图标（含 UWP / 快捷方式）。
+        try {
+            $ok = [SfIconExtractor]::Save($path, $dest, 256)
+            if ($ok -and (Test-Path -LiteralPath $dest)) { return $dest }
+        }
+        catch { }
+        if ($isShell) { return $null }
 
         $icon = $null
         if ($path.ToLowerInvariant().EndsWith('.ico')) {
@@ -113,6 +180,7 @@ function Resolve-Logo {
 
 $apps = New-Object System.Collections.ArrayList
 $seenNames = @{}
+$seenTargets = @{}
 
 function Add-App {
     param($Name, $Target, $Arguments, $Aumid, $Kind, $Publisher, $IconPath)
@@ -120,6 +188,14 @@ function Add-App {
     $cleanName = $Name.Trim()
     $key = $cleanName.ToLowerInvariant()
     if ($seenNames.ContainsKey($key)) { return }
+    # 同一可执行文件只保留一条，避免「快捷方式 + 本体」重复出现。
+    if ($Target) {
+        $targetText = ([string]$Target).Trim().ToLowerInvariant()
+        if ($targetText.EndsWith('.exe') -and -not $targetText.EndsWith('explorer.exe')) {
+            if ($seenTargets.ContainsKey($targetText)) { return }
+            $seenTargets[$targetText] = $true
+        }
+    }
     $seenNames[$key] = $true
     [void]$apps.Add([ordered]@{
             id        = 'app-' + (Get-ShaShort ($cleanName + '|' + [string]$Target + '|' + [string]$Aumid))
@@ -175,9 +251,10 @@ try {
                         $visual = $appNode.VisualElements
                         if (-not $visual) { continue }
                         $relative = $null
-                        if ($visual.Square44x44Logo) { $relative = [string]$visual.Square44x44Logo }
-                        elseif ($visual.Square150x150Logo) { $relative = [string]$visual.Square150x150Logo }
+                        if ($visual.Square150x150Logo) { $relative = [string]$visual.Square150x150Logo }
+                        elseif ($visual.Square44x44Logo) { $relative = [string]$visual.Square44x44Logo }
                         elseif ($visual.Square30x30Logo) { $relative = [string]$visual.Square30x30Logo }
+                        elseif ($pkg.Logo) { $relative = [string]$pkg.Logo }
                         if (-not $relative) { continue }
                         $logo = Resolve-Logo -InstallLocation $pkg.InstallLocation -Relative $relative
                         if ($logo) {
@@ -201,6 +278,9 @@ try {
                 $pfn = $appId.Split('!')[0]
                 $icon = $null
                 if ($logoByPfn.ContainsKey($pfn)) { $icon = $logoByPfn[$pfn] }
+                if (-not $icon) {
+                    $icon = Get-CachedPng -Source ('shell:AppsFolder\' + $appId)
+                }
                 Add-App -Name $name -Target (Join-Path $env:SystemRoot 'explorer.exe') -Arguments ('shell:AppsFolder\' + $appId) -Aumid $appId -Kind 'uwp' -Publisher $null -IconPath $icon
             }
             elseif (Test-SafePath $appId) {
@@ -209,7 +289,8 @@ try {
                 Add-App -Name $name -Target $appId -Arguments $info.arguments -Aumid $null -Kind 'desktop' -Publisher $null -IconPath $icon
             }
             elseif (Test-AumidLike $appId) {
-                Add-App -Name $name -Target (Join-Path $env:SystemRoot 'explorer.exe') -Arguments ('shell:AppsFolder\' + $appId) -Aumid $appId -Kind 'uwp' -Publisher $null -IconPath $null
+                $icon = Get-CachedPng -Source ('shell:AppsFolder\' + $appId)
+                Add-App -Name $name -Target (Join-Path $env:SystemRoot 'explorer.exe') -Arguments ('shell:AppsFolder\' + $appId) -Aumid $appId -Kind 'uwp' -Publisher $null -IconPath $icon
             }
         }
         catch { continue }

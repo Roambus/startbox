@@ -65,7 +65,6 @@ class _LauncherPageState extends State<LauncherPage> {
   late final StartMenuService _startMenu = StartMenuService(widget.state);
   final AppsService _appsService = AppsService.instance;
   final FileSearchService _fileSearch = FileSearchService();
-  final WebSearchService _webSearch = WebSearchService();
   final TextEditingController _search = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
   final ScrollController _scroll = ScrollController();
@@ -89,10 +88,6 @@ class _LauncherPageState extends State<LauncherPage> {
   bool _filesLoading = false;
   String? _filesError;
   String _filesEngine = '';
-
-  List<WebHit> _web = const [];
-  bool _webLoading = false;
-  String? _webError;
 
   Timer? _searchDebounce;
   int _searchToken = 0;
@@ -262,27 +257,71 @@ class _LauncherPageState extends State<LauncherPage> {
   List<_LauncherEntry>? _allCache;
   int _allStamp = -1;
 
+  /// 同一应用的快捷方式、本体、UWP 入口合并为一条。
+  String _dedupeKey(_LauncherEntry entry) {
+    if (entry.isFolder) return 'folder:${_normalizeName(entry.name)}';
+    final app = entry.app;
+    final aumid = app?.aumid;
+    if (aumid != null && aumid.isNotEmpty) return 'aumid:${aumid.toLowerCase()}';
+    final target = (app?.target ?? entry.node?.target ?? '').toLowerCase().trim();
+    if (target.isNotEmpty &&
+        !target.endsWith('explorer.exe') &&
+        !target.endsWith('rundll32.exe') &&
+        !target.endsWith('cmd.exe')) {
+      return 'exe:$target';
+    }
+    return 'name:${_normalizeName(entry.name)}';
+  }
+
+  static String _normalizeName(String name) {
+    var value = name.toLowerCase().trim();
+    value = value.replaceAll(RegExp(r'\s*-\s*快捷方式$'), '');
+    value = value.replaceAll(RegExp(r'\s*快捷方式$'), '');
+    value = value.replaceAll(RegExp(r'\s*\((x64|x86|32 位|64 位)\)$'), '');
+    value = value.replaceAll(RegExp(r'\s+'), '');
+    return value;
+  }
+
+  bool _preferEntry(_LauncherEntry candidate, _LauncherEntry current) {
+    final candidateIcon = candidate.iconPath != null && File(candidate.iconPath!).existsSync();
+    final currentIcon = current.iconPath != null && File(current.iconPath!).existsSync();
+    if (candidateIcon != currentIcon) return candidateIcon;
+    if (candidate.name.length != current.name.length) {
+      return candidate.name.length < current.name.length;
+    }
+    return candidate.node != null && current.node == null;
+  }
+
   List<_LauncherEntry> get _allEntries {
     final tree = _tree;
     final apps = _apps;
     final stamp = Object.hash(tree, apps?.length);
     if (_allCache != null && _allStamp == stamp) return _allCache!;
-    final entries = <_LauncherEntry>[];
+    final raw = <_LauncherEntry>[];
     if (tree != null) {
-      _collectNodes(tree.root.children, entries);
+      _collectNodes(tree.root.children, raw);
     }
-    final names = entries.map((e) => e.name.toLowerCase()).toSet();
     for (final app in apps ?? const <AppCandidate>[]) {
       if (_isAuxiliary(app.name)) continue;
-      final key = app.name.toLowerCase();
-      if (names.contains(key)) continue;
-      names.add(key);
-      entries.add(_appEntry(app));
+      raw.add(_appEntry(app));
     }
-    entries.sort((a, b) => _sortKey(a.name).compareTo(_sortKey(b.name)));
+    final entries = _mergeEntries(raw)
+      ..sort((a, b) => _sortKey(a.name).compareTo(_sortKey(b.name)));
     _allCache = entries;
     _allStamp = stamp;
     return entries;
+  }
+
+  List<_LauncherEntry> _mergeEntries(List<_LauncherEntry> raw) {
+    final merged = <String, _LauncherEntry>{};
+    for (final entry in raw) {
+      final key = _dedupeKey(entry);
+      final current = merged[key];
+      if (current == null || _preferEntry(entry, current)) {
+        merged[key] = entry;
+      }
+    }
+    return merged.values.toList();
   }
 
   List<_LauncherEntry>? _pinnedCache;
@@ -293,11 +332,19 @@ class _LauncherPageState extends State<LauncherPage> {
     final all = _allEntries;
     final stamp = Object.hash(Object.hashAll(ids), _allStamp);
     if (_pinnedCache != null && _pinnedStamp == stamp) return _pinnedCache!;
-    final byId = <String, _LauncherEntry>{for (final entry in all) entry.id: entry};
+    final byKey = <String, _LauncherEntry>{};
+    final byLegacy = <String, _LauncherEntry>{};
+    for (final entry in all) {
+      byKey[_dedupeKey(entry)] = entry;
+      if (entry.node != null) byLegacy['sm:${entry.node!.path}'] = entry;
+      if (entry.app != null) byLegacy['app:${entry.app!.id}'] = entry;
+    }
     final entries = <_LauncherEntry>[];
     for (final id in ids) {
-      final entry = byId[id];
-      if (entry != null && !entry.isFolder) entries.add(entry);
+      final entry = byKey[id] ?? byLegacy[id];
+      if (entry != null && !entry.isFolder && !entries.contains(entry)) {
+        entries.add(entry);
+      }
     }
     _pinnedCache = entries;
     _pinnedStamp = stamp;
@@ -312,8 +359,8 @@ class _LauncherPageState extends State<LauncherPage> {
     if (node == null) return const [];
     final entries = <_LauncherEntry>[];
     _collectNodes(node.children, entries);
-    entries.sort((a, b) => _sortKey(a.name).compareTo(_sortKey(b.name)));
-    return entries;
+    return _mergeEntries(entries)
+      ..sort((a, b) => _sortKey(a.name).compareTo(_sortKey(b.name)));
   }
 
   List<_LauncherEntry> get _entries {
@@ -432,14 +479,29 @@ class _LauncherPageState extends State<LauncherPage> {
     }
   }
 
+  bool _isEntryPinned(_LauncherEntry entry) {
+    if (entry.isFolder) return false;
+    final ids = widget.settings.value.pinnedIds;
+    final key = _dedupeKey(entry);
+    return ids.contains(key) ||
+        ids.contains(entry.id) ||
+        (entry.node != null && ids.contains('sm:${entry.node!.path}'));
+  }
+
   Future<void> _togglePin(_LauncherEntry entry) async {
     if (entry.isFolder) return;
+    final key = _dedupeKey(entry);
     final ids = List<String>.from(widget.settings.value.pinnedIds);
-    final pinnedNow = ids.contains(entry.id);
+    final pinnedNow = ids.contains(key) ||
+        ids.contains(entry.id) ||
+        (entry.node != null && ids.contains('sm:${entry.node!.path}'));
     if (pinnedNow) {
-      ids.remove(entry.id);
+      ids.removeWhere((value) =>
+          value == key ||
+          value == entry.id ||
+          (entry.node != null && value == 'sm:${entry.node!.path}'));
     } else {
-      ids.add(entry.id);
+      ids.add(key);
     }
     _pinnedCache = null;
     await widget.settings.mutate((s) => s.pinnedIds = ids);
@@ -526,11 +588,8 @@ class _LauncherPageState extends State<LauncherPage> {
       _searchToken++;
       setState(() {
         _files = const [];
-        _web = const [];
         _filesLoading = false;
-        _webLoading = false;
         _filesError = null;
-        _webError = null;
         _filesEngine = '';
       });
       return;
@@ -542,14 +601,10 @@ class _LauncherPageState extends State<LauncherPage> {
     final token = ++_searchToken;
     setState(() {
       _filesLoading = true;
-      _webLoading = true;
       _filesError = null;
-      _webError = null;
       _files = const [];
-      _web = const [];
     });
     unawaited(_searchFiles(query, token));
-    unawaited(_searchWeb(query, token));
   }
 
   Future<void> _searchFiles(String query, int token) async {
@@ -571,24 +626,6 @@ class _LauncherPageState extends State<LauncherPage> {
     }
   }
 
-  Future<void> _searchWeb(String query, int token) async {
-    try {
-      final hits = await _webSearch.search(query);
-      if (!mounted || token != _searchToken) return;
-      setState(() {
-        _web = hits;
-        _webLoading = false;
-        _webError = null;
-      });
-    } catch (error) {
-      if (!mounted || token != _searchToken) return;
-      setState(() {
-        _webLoading = false;
-        _webError = error.toString();
-      });
-    }
-  }
-
   Future<void> _openFileHit(FileHit hit) async {
     try {
       await _startMenu.launch(hit.path);
@@ -601,7 +638,7 @@ class _LauncherPageState extends State<LauncherPage> {
 
   Future<void> _openEntryMenu(_LauncherEntry entry, Offset position) async {
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final pinned = widget.settings.value.pinnedIds.contains(entry.id);
+    final pinned = _isEntryPinned(entry);
     final items = <PopupMenuEntry<String>>[
       _menuItem('open', Icons.open_in_new_rounded, entry.isFolder ? '打开文件夹' : '打开'),
       if (!entry.isFolder)
@@ -610,7 +647,7 @@ class _LauncherPageState extends State<LauncherPage> {
           pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
           pinned ? '从启动台取消固定' : '固定到启动台',
         ),
-      if (entry.node != null && !entry.isFolder)
+      if ((entry.node != null || entry.app != null) && !entry.isFolder)
         _menuItem('reveal', Icons.folder_open_rounded, '打开文件所在位置'),
       if (entry.node != null && entry.isFolder)
         _menuItem('explore', Icons.folder_copy_outlined, '在资源管理器中打开'),
@@ -643,8 +680,17 @@ class _LauncherPageState extends State<LauncherPage> {
       case 'unpin':
         await _togglePin(entry);
       case 'reveal':
-        final path = entry.node?.path;
-        if (path != null) await PowerService.revealInExplorer(path);
+        final nodePath = entry.node?.path;
+        final target = entry.app?.target;
+        final path = (nodePath != null && nodePath.isNotEmpty) ? nodePath : target;
+        if (path != null &&
+            path.isNotEmpty &&
+            !path.toLowerCase().endsWith('explorer.exe') &&
+            FileSystemEntity.typeSync(path) != FileSystemEntityType.notFound) {
+          await PowerService.revealInExplorer(path);
+        } else {
+          await PowerService.openAppsFolder();
+        }
       case 'explore':
         final path = entry.node?.path;
         if (path != null) await PowerService.openFolder(path);
@@ -822,6 +868,7 @@ class _LauncherPageState extends State<LauncherPage> {
   Widget _buildBackground() {
     final path = widget.settings.value.backgroundPath;
     final hasImage = path != null && File(path).existsSync();
+    final blur = widget.settings.value.backgroundBlur;
     final gradient = BoxDecoration(
       gradient: LinearGradient(
         begin: Alignment.topCenter,
@@ -832,9 +879,36 @@ class _LauncherPageState extends State<LauncherPage> {
       ),
       border: Border.all(color: SfColors.borderSoft),
     );
-    if (!hasImage) return Container(decoration: gradient);
+    if (!hasImage) {
+      // 没有自定义背景图时，用显示前截取的桌面画面做毛玻璃底图。
+      final backdrop = widget.launcher.backdropPath;
+      if (blur > 0.5 && backdrop != null && File(backdrop).existsSync()) {
+        Widget shot = Image.file(
+          File(backdrop),
+          fit: BoxFit.cover,
+          cacheWidth: 1600,
+          gaplessPlayback: true,
+          errorBuilder: (_, __, ___) => Container(decoration: gradient),
+        );
+        shot = ImageFiltered(
+          imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+          child: Transform.scale(scale: 1.06, child: shot),
+        );
+        return ClipRect(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              shot,
+              Container(
+                color: SfColors.bg.withOpacity(SfColors.isDark ? 0.58 : 0.52),
+              ),
+            ],
+          ),
+        );
+      }
+      return Container(decoration: gradient);
+    }
 
-    final blur = widget.settings.value.backgroundBlur;
     Widget image = Image.file(
       File(path),
       fit: BoxFit.cover,
@@ -1233,16 +1307,7 @@ class _LauncherPageState extends State<LauncherPage> {
   }
 
   Widget _buildSearchLayout() {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(flex: 5, child: _buildSearchResults()),
-        const SizedBox(width: 14),
-        Container(width: 1, color: SfColors.borderSoft),
-        const SizedBox(width: 14),
-        Expanded(flex: 4, child: _buildWebResults()),
-      ],
-    );
+    return _buildSearchResults();
   }
 
   Widget _buildSearchResults() {
@@ -1301,6 +1366,16 @@ class _LauncherPageState extends State<LauncherPage> {
                             );
                           },
                         ))),
+        ),
+        const SizedBox(height: 6),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: SfButton(
+            label: '用浏览器搜索「$_query」',
+            icon: Icons.open_in_browser_rounded,
+            dense: true,
+            onPressed: () => PowerService.openUrl(bingSearchUri(_query).toString()),
+          ),
         ),
       ],
     );
@@ -1428,124 +1503,6 @@ class _LauncherPageState extends State<LauncherPage> {
           ),
         );
       },
-    );
-  }
-
-  Widget _buildWebResults() {
-    final query = _query.trim();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Text(
-              '网页',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: SfColors.text),
-            ),
-            const SizedBox(width: 8),
-            Text('Bing', style: TextStyle(fontSize: 10.5, color: SfColors.textFaint)),
-            const Spacer(),
-            Icon(Icons.open_in_new_rounded, size: 12, color: SfColors.textFaint),
-          ],
-        ),
-        const SizedBox(height: 8),
-        HoverBuilder(
-          builder: (context, hovered) {
-            return MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                onTap: () => PowerService.openUrl(bingSearchUri(query).toString()),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                  decoration: BoxDecoration(
-                    color: SfColors.accent.withOpacity(hovered ? 0.14 : 0.08),
-                    borderRadius: BorderRadius.circular(SfRadius.sm),
-                    border: Border.all(color: SfColors.accent.withOpacity(0.25)),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.public_rounded, size: 14, color: SfColors.accent),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '在 Bing 中搜索「$query」',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11.5, color: SfColors.accent),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-        const SizedBox(height: 10),
-        Expanded(
-          child: _webLoading
-              ? _lineHint('正在获取 Bing 搜索结果…', spinner: true)
-              : (_webError != null
-                  ? _lineHint('无法加载网页结果，点击上方卡片在浏览器中搜索。')
-                  : (_web.isEmpty
-                      ? _lineHint('没有网页结果')
-                      : ListView.builder(
-                          padding: EdgeInsets.zero,
-                          itemCount: _web.length,
-                          itemBuilder: (context, index) {
-                            final hit = _web[index];
-                            return HoverBuilder(
-                              builder: (context, hovered) {
-                                return MouseRegion(
-                                  cursor: SystemMouseCursors.click,
-                                  child: GestureDetector(
-                                    onTap: () => PowerService.openUrl(hit.url),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 7,
-                                      ),
-                                      margin: const EdgeInsets.only(bottom: 2),
-                                      decoration: BoxDecoration(
-                                        color: hovered
-                                            ? SfColors.text.withOpacity(0.05)
-                                            : Colors.transparent,
-                                        borderRadius: BorderRadius.circular(SfRadius.sm),
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            hit.title,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: hovered ? SfColors.accent : SfColors.text,
-                                              height: 1.3,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            hit.url,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 9.5,
-                                              color: SfColors.textFaint,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
-                            );
-                          },
-                        ))),
-        ),
-      ],
     );
   }
 

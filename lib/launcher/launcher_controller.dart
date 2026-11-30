@@ -30,6 +30,10 @@ class LauncherController extends ChangeNotifier with WindowListener {
   bool _restoring = false;
   int _dialogLocks = 0;
   DateTime? _hiddenAt;
+  bool _managerWasVisible = false;
+
+  /// 启动台显示前截取的桌面画面（毛玻璃背景）。
+  String? backdropPath;
 
   Rect? _managerBounds;
   double _managerOpacity = 1;
@@ -93,11 +97,15 @@ class LauncherController extends ChangeNotifier with WindowListener {
   Future<void> show() async {
     if (visible || _busy) return;
     _busy = true;
+    _managerWasVisible = managerVisible;
     try {
       if (Platform.isWindows) {
         try {
           if (managerVisible) {
             _managerBounds = await windowManager.getBounds();
+            // 先隐藏管理器，避免把它自己截进毛玻璃背景。
+            await windowManager.hide();
+            await Future<void>.delayed(const Duration(milliseconds: 70));
           }
           if (await windowManager.isMinimized()) {
             await windowManager.restore();
@@ -106,6 +114,7 @@ class LauncherController extends ChangeNotifier with WindowListener {
           final size = await _targetSize();
           await windowManager.setMinimumSize(launcherMinSize);
           await windowManager.setBounds(_centerRect(size, screen));
+          backdropPath = await _captureBackdrop();
           await windowManager.setAlwaysOnTop(true);
           await windowManager.setSkipTaskbar(true);
           await windowManager.show();
@@ -120,14 +129,37 @@ class LauncherController extends ChangeNotifier with WindowListener {
       _busy = false;
     }
     _syncNative(true);
+    await syncBlur();
     notifyListeners();
   }
 
-  /// 关闭启动台：窗口隐藏到托盘，不恢复也不唤起管理器。
+  /// 关闭启动台：如果是从管理器打开的就回到管理器，否则直接隐藏到托盘。
   Future<void> hide({bool focusAfter = false}) async {
     if (!visible || _dialogLocks > 0) return;
+    final restoreManager = _managerWasVisible;
     await _hideWindow();
+    _managerWasVisible = false;
+    await syncBlur();
     notifyListeners();
+    if (restoreManager) {
+      await showManager();
+    }
+  }
+
+  /// 没有自定义背景图但开启了模糊时，截取桌面作为毛玻璃底图。
+  Future<String?> _captureBackdrop() async {
+    final custom = settings.value.backgroundPath;
+    final hasImage = custom != null && custom.isNotEmpty && File(custom).existsSync();
+    if (hasImage || settings.value.backgroundBlur < 0.5) return null;
+    try {
+      final captured = await _native.invokeMethod<String>('captureBackdrop');
+      if (captured != null && captured.isNotEmpty && File(captured).existsSync()) {
+        return captured;
+      }
+    } catch (_) {
+      // 截屏失败时退回默认背景。
+    }
+    return null;
   }
 
   Future<void> _hideWindow() async {
@@ -196,6 +228,7 @@ class LauncherController extends ChangeNotifier with WindowListener {
     } finally {
       _busy = false;
     }
+    await syncBlur();
     notifyListeners();
   }
 
@@ -219,6 +252,17 @@ class LauncherController extends ChangeNotifier with WindowListener {
     _native
         .invokeMethod<void>('setLauncherVisible', active)
         .catchError((Object _) {});
+  }
+
+  /// 启动台显示时应用窗口模糊（桌面毛玻璃），管理器保持不透明。
+  Future<void> syncBlur() async {
+    if (!Platform.isWindows) return;
+    final radius = visible ? settings.value.backgroundBlur : 0.0;
+    try {
+      await _native.invokeMethod<void>('setWindowBlur', radius);
+    } catch (_) {
+      // 旧系统不支持时忽略。
+    }
   }
 
   void rememberOpacity(double opacity) {

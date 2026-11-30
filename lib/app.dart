@@ -64,6 +64,7 @@ class _StartForgeAppState extends State<StartForgeApp> with WidgetsBindingObserv
     if (Platform.isWindows) {
       windowManager.setOpacity(widget.settings.value.windowOpacity).catchError((_) {});
       widget.launcher.rememberOpacity(widget.settings.value.windowOpacity);
+      widget.launcher.syncBlur();
     }
     if (mounted) setState(() {});
   }

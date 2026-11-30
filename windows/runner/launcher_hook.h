@@ -36,6 +36,7 @@ class LauncherHook {
   HHOOK keyboard_hook_ = nullptr;
   HHOOK mouse_hook_ = nullptr;
   HWINEVENTHOOK winevent_hook_ = nullptr;
+  HWINEVENTHOOK foreground_hook_ = nullptr;
   bool launcher_visible_ = false;
   bool win_down_ = false;      // 物理 Win 键是否按下
   bool win_injected_ = false;  // 是否已向系统注入 Win 按下（Win 组合键）

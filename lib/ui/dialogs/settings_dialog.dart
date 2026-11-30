@@ -155,7 +155,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
           const SizedBox(height: 6),
           _row(
             title: '窗口不透明度',
-            description: '让整个窗口呈现半透明效果，模拟 Windows 11 的透明效果。',
+            description: '让整个窗口呈现半透明效果，透过窗口可以看到下面的画面。',
             control: SizedBox(
               width: 190,
               child: Row(
@@ -163,7 +163,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   Expanded(
                     child: Slider(
                       value: _value.windowOpacity,
-                      min: 0.5,
+                      min: 0.3,
                       max: 1,
                       onChanged: (next) =>
                           widget.settings.mutate((s) => s.windowOpacity = next),
@@ -180,6 +180,15 @@ class _SettingsDialogState extends State<SettingsDialog> {
                 ],
               ),
             ),
+          ),
+          _sliderLine(
+            '窗口模糊度',
+            _value.backgroundBlur,
+            0,
+            30,
+            (next) => widget.settings.mutate((s) => s.backgroundBlur = next),
+            () => widget.launcher.syncBlur(),
+            suffix: _value.backgroundBlur.round().toString(),
           ),
           const SizedBox(height: 10),
           _sectionLabel('启动台'),
@@ -246,16 +255,6 @@ class _SettingsDialogState extends State<SettingsDialog> {
             (next) => widget.settings.mutate((s) => s.backgroundOpacity = next),
             null,
             percent: true,
-            enabled: _value.backgroundPath != null,
-          ),
-          _sliderLine(
-            '背景模糊度',
-            _value.backgroundBlur,
-            0,
-            30,
-            (next) => widget.settings.mutate((s) => s.backgroundBlur = next),
-            null,
-            suffix: _value.backgroundBlur.round().toString(),
             enabled: _value.backgroundPath != null,
           ),
           const SizedBox(height: 10),

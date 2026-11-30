@@ -51,8 +51,17 @@ class _AppsPageState extends State<AppsPage> {
 
   String get _rootPath => widget.state.info?.userPrograms ?? '';
 
-  Future<void> _load({bool force = false}) async {
-    setState(() {
+  Future<void> _launchApp(AppCandidate app) async {
+    try {
+      await widget.startMenuService.launchApp(app);
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is AppException ? error.message : error.toString();
+      showAppToast(context, '启动失败：$message', error: true);
+    }
+  }
+
+  Future<void> _load({bool force = false}) async {    setState(() {
       _loading = true;
       _error = null;
     });
@@ -350,6 +359,7 @@ class _AppsPageState extends State<AppsPage> {
           app: app,
           selected: _selected.contains(app.id),
           onTap: () => _toggle(app),
+          onLaunch: () => _launchApp(app),
         );
       },
     );
@@ -363,7 +373,7 @@ class _AppsPageState extends State<AppsPage> {
           const SizedBox(width: 6),
           Expanded(
             child: Text(
-              '点击应用多选，然后添加到开始菜单；当前显示 ${filtered.length} 项。',
+              '点击应用多选，双击或点右侧按钮直接启动；当前显示 ${filtered.length} 项。',
               style: TextStyle(fontSize: 10, color: SfColors.textFaint),
             ),
           ),
@@ -413,11 +423,17 @@ class _AppsPageState extends State<AppsPage> {
 }
 
 class _AppTile extends StatefulWidget {
-  const _AppTile({required this.app, required this.selected, required this.onTap});
+  const _AppTile({
+    required this.app,
+    required this.selected,
+    required this.onTap,
+    required this.onLaunch,
+  });
 
   final AppCandidate app;
   final bool selected;
   final VoidCallback onTap;
+  final VoidCallback onLaunch;
 
   @override
   State<_AppTile> createState() => _AppTileState();
@@ -445,6 +461,7 @@ class _AppTileState extends State<_AppTile> {
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         onTap: widget.onTap,
+        onDoubleTap: widget.onLaunch,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 130),
           padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -493,6 +510,20 @@ class _AppTileState extends State<_AppTile> {
                   ],
                 ),
               ),
+              const SizedBox(width: 6),
+              if (_hovered)
+                Tooltip(
+                  message: '启动',
+                  child: InkResponse(
+                    onTap: widget.onLaunch,
+                    radius: 14,
+                    child: Icon(
+                      Icons.play_circle_fill_rounded,
+                      size: 20,
+                      color: SfColors.accent,
+                    ),
+                  ),
+                ),
               const SizedBox(width: 6),
               AnimatedContainer(
                 duration: const Duration(milliseconds: 130),
